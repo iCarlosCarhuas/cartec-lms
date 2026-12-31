@@ -58,7 +58,7 @@ if ! aws amplifygen3 app get --app cartec-lms >/dev/null 2>&1; then
   cp amplify.jsonc /tmp/amplify.jsonc.respaldo
   aws amplifygen3 create --name cartec-lms || {
     cp /tmp/amplify.jsonc.respaldo amplify.jsonc
-    echo "No pude crear la app cartec-lms. Créala una vez a mano (docs/GUIA_GITHUB.md, paso 4)."; exit 1; }
+    echo "No pude crear la app cartec-lms. Créala una vez a mano (docs/GUIA_GITHUB.md, paso 6)."; exit 1; }
   cp /tmp/amplify.jsonc.respaldo amplify.jsonc
 fi
 

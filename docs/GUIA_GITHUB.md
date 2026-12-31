@@ -11,17 +11,20 @@ push a main ─▶ GitHub Actions ─▶ pruebas (SQL + Rust + Flutter)
 
 **No uses "Continuar con GitHub" en la consola de Amplify.** Esa opción hace que Amplify compile en sus servidores, y allí no hay Flutter ni Rust. Aquí compila GitHub y Amplify recibe la web ya lista (`--prebuilt`), como recomienda la guía oficial.
 
-## Pasos (una sola vez)
+## Pasos de root (una sola vez, en este orden)
 
-Región: **us-east-2 (Ohio)**. Los archivos JSON están en la carpeta `iam/` del repo.
+Entra como **root con MFA**, región **us-east-2 (Ohio)**. Tu usuario `cartec` no puede hacer estos pasos a propósito: no tiene permiso para crear proveedores de identidad ni para poner políticas insertadas en roles, y así nadie que use ese usuario puede darse más poder.
 
-### 0. Crear el repo vacío (lo haces tú)
+1. Proveedor OIDC de GitHub.
+2. Rol `cartec-lms-api-preview-lambda` con `iam/4` (confianza) + `iam/5` (permisos).
+3. Rol `cartec-github-deploy` con `iam/1` (confianza) + `iam/3` (permisos).
+4. Repo privado `cartec-lms` en GitHub, con acceso para la app de Claude.
+5. Variable `AWS_ROLE_ARN` en el repo.
 
-En github.com → **New repository** → nombre `cartec-lms`, **Private**, sin README ni .gitignore (vacío). Luego en **Settings → GitHub Apps** (o en tu cuenta: Settings → Applications → Claude → Configure) dale acceso a `cartec-lms` a la app de Claude, para que pueda subir el código.
+Los JSON están en la carpeta `iam/`. El detalle de cada paso va abajo.
 
-### 1. Conectar GitHub con AWS (proveedor OIDC) — como root
+### 1. Conectar GitHub con AWS (proveedor OIDC)
 
-Tu usuario `cartec` no puede crear proveedores de identidad, así que esto va con root (con MFA).
 IAM → **Proveedores de identidad** → **Agregar proveedor**:
 - Tipo: **OpenID Connect**
 - URL del proveedor: `https://token.actions.githubusercontent.com`
@@ -40,9 +43,23 @@ IAM → **Roles** → **Crear rol** → **Política de confianza personalizada**
 - Nombre: `cartec-github-deploy` → Crear.
 - Abre el rol → **Agregar permisos** → **Crear política insertada** → JSON → pega `iam/3-permisos-cartec-github-deploy.json` → nombre `desplegar-cartec-lms`.
 
-La confianza solo acepta `repo:iCarlosCarhuas/cartec-lms:ref:refs/heads/main`: otro repo, otra rama o un fork no pueden usar el rol. Los pasos 2 y 3 los puede hacer tu usuario `cartec`, porque los dos roles empiezan con `cartec-`.
+La confianza solo acepta `repo:iCarlosCarhuas/cartec-lms:ref:refs/heads/main`: otro repo, otra rama o un fork no pueden usar el rol.
 
-### 4. Crear la app de Amplify (una vez)
+### 4. Crear el repo privado y dar acceso a Claude
+
+En github.com → **New repository** → nombre `cartec-lms`, **Private**, sin README ni .gitignore (vacío). Luego en **Settings → GitHub Apps** (o en tu cuenta: Settings → Applications → Claude → Configure) dale acceso a `cartec-lms` a la app de Claude, para que pueda subir el código.
+
+### 5. Decirle a GitHub qué rol usar
+
+En el repo: **Settings → Secrets and variables → Actions → pestaña Variables → New repository variable**
+- Nombre: `AWS_ROLE_ARN`
+- Valor: `arn:aws:iam::717827130960:role/cartec-github-deploy`
+
+Es una variable, no un secreto: el ARN no da acceso por sí solo.
+
+Con esta variable puesta, cada push a `main` despliega a preview. Sin ella, solo corren las pruebas.
+
+### 6. Crear la app de Amplify (una vez, puede ser con tu usuario `cartec`)
 
 Abre **CloudShell** (ícono `>_` arriba en la consola, región us-east-2) y pega:
 
@@ -61,15 +78,7 @@ aws amplifygen3 create --name cartec-lms
 
 El primer deploy desde GitHub crea la base, aplica las migraciones y configura el login con el `amplify.jsonc` real del repo.
 
-### 5. Decirle a GitHub qué rol usar
-
-En el repo: **Settings → Secrets and variables → Actions → pestaña Variables → New repository variable**
-- Nombre: `AWS_ROLE_ARN`
-- Valor: `arn:aws:iam::717827130960:role/cartec-github-deploy`
-
-Es una variable, no un secreto: el ARN no da acceso por sí solo.
-
-### 6. Primer despliegue
+### 7. Primer despliegue (cuando lo apruebes)
 
 Repo → **Actions** → *Pruebas y despliegue a preview* → **Run workflow** (marca "Cargar cursos de EJEMPLO" si quieres los cursos de prueba). Al terminar, el log muestra la dirección del sitio y de la API.
 
