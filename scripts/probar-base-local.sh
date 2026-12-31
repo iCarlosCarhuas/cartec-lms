@@ -13,5 +13,6 @@ for f in migrations/*.sql; do echo "-> $f"; run "$f"; done
 echo "-> seed.sql (2 veces: debe ser idempotente)"; run seed.sql; run seed.sql
 echo "-> tests/sql/10_rls_y_reglas.sql"; run tests/sql/10_rls_y_reglas.sql
 echo "-> tests/sql/30_gestion.sql"; run tests/sql/30_gestion.sql
+echo "-> tests/sql/40_materiales.sql"; run tests/sql/40_materiales.sql
 echo "-> tests/sql/20_auditoria.sql"; run tests/sql/20_auditoria.sql
 echo "OK: migraciones, seed y pruebas pasaron"
