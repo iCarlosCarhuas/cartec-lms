@@ -15,6 +15,8 @@ lms-cartec/
 │       └── api/                HTTP (axum); corre local o en AWS Lambda
 ├── app/                   # Flutter (web hoy; Android, iOS y escritorio después)
 ├── functions/template.yaml# Lambda de la API (AWS SAM)
+├── .github/workflows/   # pruebas + despliegue a preview con OIDC
+├── iam/                 # políticas del rol de GitHub (confianza, límite, permisos)
 ├── scripts/               # desplegar.sh, probar-base-local.sh, generar_seed.py
 ├── tests/sql/             # pruebas de RLS y auditoría del esquema
 └── docs/GUIA_DESPLIEGUE.md
@@ -27,5 +29,6 @@ Flutter ──HTTPS──▶ Lambda (Rust) ──token del usuario──▶ Ampl
                         └──────────── login (BFF) ─────▶ Amplify Auth
 ```
 
-- Empieza por `docs/GUIA_DESPLIEGUE.md`.
+- Despliegue automático desde GitHub: `docs/GUIA_GITHUB.md` (recomendado).
+- Despliegue manual desde una terminal: `docs/GUIA_DESPLIEGUE.md`.
 - Pruebas: `cd backend && cargo test --workspace` y `bash scripts/probar-base-local.sh`.

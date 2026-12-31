@@ -41,7 +41,8 @@ Resources:
           RUST_LOG: info
       # Mínimo privilegio (OWASP A01/A05): la API habla con el Data API
       # COMO EL USUARIO (su token), así que NO necesita amplifygen3:Connect
-      # ni ningún permiso de acceso total. Solo escribe logs.
+      # ni ningún permiso de acceso total. Solo escribe SUS logs.
+      Role: !GetAtt RolApi.Arn
       FunctionUrlConfig:
         AuthType: NONE                # la autenticación la hace el token de cada usuario
         Cors:
@@ -49,6 +50,30 @@ Resources:
           AllowHeaders: [authorization, content-type]
           AllowMethods: [GET, POST]
           MaxAge: 600
+
+  RolApi:
+    Type: AWS::IAM::Role
+    Properties:
+      # Nombre fijo con prefijo cartec-lms-api-: así el rol de GitHub solo
+      # puede crear/editar roles con ese prefijo (ver iam/).
+      RoleName: !Sub cartec-lms-api-${Entorno}-lambda
+      # Límite de permisos: aunque alguien edite este rol, nunca podrá
+      # hacer más que escribir logs (ver iam/2-limite-lambda.json).
+      PermissionsBoundary: !Sub arn:aws:iam::${AWS::AccountId}:policy/cartec-limite-lambda
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: solo-sus-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub '${LogsApi.Arn}:*'
 
   LogsApi:
     Type: AWS::Logs::LogGroup

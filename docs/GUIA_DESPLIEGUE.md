@@ -1,5 +1,7 @@
 # Guía de despliegue en AWS (Amplify + Lambda)
 
+> Lo recomendado es desplegar desde GitHub: ver `docs/GUIA_GITHUB.md`. Esta guía es para hacerlo a mano desde una terminal.
+
 Todo se corre en **tu computadora**, con **tus** credenciales. Nunca pegues claves de AWS en un chat.
 
 ## Qué se crea en tu cuenta de AWS (y en qué orden)
@@ -8,7 +10,7 @@ Todo se corre en **tu computadora**, con **tus** credenciales. Nunca pegues clav
 |---|---------|--------|--------------|
 | 1 | App de Amplify `cartec-lms` | Hosting de la web Flutter (CDN + HTTPS) | `aws amplifygen3 create` |
 | 2 | Backend de Amplify (uno por entorno: `preview`, `production`) | PostgreSQL 17 serverless + Auth + Data API. Al desplegar aplica `migrations/` en orden | primer `aws amplifygen3 deploy` |
-| 3 | Pila CloudFormation `cartec-lms-api-<entorno>` | Lambda `cartec-lms-api-<entorno>` (Rust, arm64) + Function URL + rol IAM solo con permiso de logs + grupo de logs (30 días) | `sam deploy` |
+| 3 | Pila CloudFormation `cartec-lms-api-<entorno>` | Lambda `cartec-lms-api-<entorno>` (Rust, arm64) + Function URL + rol `cartec-lms-api-<entorno>-lambda` solo con permiso de logs (y el límite `cartec-limite-lambda`) + grupo de logs (30 días) | `sam deploy` |
 | 4 | Bucket S3 de SAM | Guarda el zip de la Lambda | `sam deploy --resolve-s3` (automático) |
 | 5 | Datos de ejemplo (solo `preview`, opcional) | Cursos de Ciencia, Matemática y Física marcados `[datos de ejemplo]` | `aws amplifygen3 backend seed` |
 
@@ -59,11 +61,13 @@ cd app && flutter test
 
 ## 2. Desplegar en `preview`
 
+Antes, crea la política `cartec-limite-lambda` (paso 2 de `docs/GUIA_GITHUB.md`): la plantilla de la Lambda la usa como límite de permisos.
+
 ```bash
-bash scripts/desplegar.sh preview
+SEMBRAR=1 bash scripts/desplegar.sh preview     # SEMBRAR=1 carga los cursos de ejemplo
 ```
 
-El script hace, en orden: crea la app si no existe → compila una web provisional y despliega (crea el backend y aplica las migraciones) → ofrece cargar los cursos de ejemplo → lee `BackendUrl` y `PublishableKey` → compila la API Rust para Lambda → `sam deploy` → recompila la web con la URL de la API → la vuelve a desplegar. Al final imprime la dirección del sitio y de la API.
+El script hace, en orden: crea la app si no existe → lee la URL de la API si ya existe → compila la web y despliega (crea el backend y aplica las migraciones) → lee `BackendUrl` y `PublishableKey` → compila la API Rust para Lambda → `sam deploy` → si la API es nueva, recompila la web con su URL y la vuelve a desplegar. Al final imprime la dirección del sitio y de la API.
 
 Comprueba:
 ```bash

@@ -1,0 +1,18 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloParaCargarSeedEnPreview_AccesoTotalAEsaBase",
+      "Effect": "Allow",
+      "Action": "amplifygen3:Connect",
+      "Resource": "arn:aws:amplifygen3:us-east-2:717827130960:app/cartec-lms/environment/preview/branch/*",
+      "Condition": { "StringEquals": { "aws:ResourceAccount": "717827130960" } }
+    },
+    {
+      "Sid": "TokenParaLaBase",
+      "Effect": "Allow",
+      "Action": "signin:CreateOAuth2Token",
+      "Resource": "arn:aws:signin:*:*:service-principal/amplifygen3.amazonaws.com"
+    }
+  ]
+}

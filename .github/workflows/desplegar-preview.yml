@@ -1,0 +1,117 @@
+# Despliega el LMS en el entorno "preview" de AWS en cada push a main.
+#
+# Seguridad:
+#  * Sin claves de AWS guardadas: GitHub pide un token OIDC de corta vida y
+#    AWS lo cambia por credenciales temporales del rol cartec-github-deploy,
+#    que SOLO confía en este repo y en la rama main (ver iam/).
+#  * Solo corre en push a main (nunca con código de un pull request ajeno).
+#  * El job de despliegue no corre hasta que configures la variable
+#    AWS_ROLE_ARN del repo (Settings > Secrets and variables > Actions >
+#    Variables). Mientras tanto, cada push solo corre las pruebas.
+name: Pruebas y despliegue a preview
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sembrar:
+        description: "Cargar cursos de EJEMPLO (seed.sql) en preview"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Base de datos (migraciones, seed, RLS y auditoría)
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: bash scripts/probar-base-local.sh
+
+      - name: Backend Rust (cargo test)
+        working-directory: backend
+        run: cargo test --workspace --locked
+
+      - name: Instalar Flutter (repositorio oficial, canal stable)
+        run: |
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: App Flutter (analyze + test)
+        working-directory: app
+        run: |
+          flutter --version
+          flutter create . --project-name cartec_aula --platforms web >/dev/null
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+  desplegar:
+    needs: pruebas
+    # No corre hasta que exista la variable AWS_ROLE_ARN (ver arriba).
+    if: ${{ vars.AWS_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write        # para pedir el token OIDC
+      contents: read
+    concurrency:
+      group: desplegar-preview
+      cancel-in-progress: false   # dos pushes seguidos se despliegan en orden, sin pisarse
+    env:
+      AWS_REGION: us-east-2
+      SEMBRAR: ${{ inputs.sembrar && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Credenciales temporales de AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: AWS CLI v2 al día (incluye aws amplifygen3)
+        run: |
+          curl -sSfL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+          unzip -q /tmp/awscliv2.zip -d /tmp
+          sudo /tmp/aws/install --update
+          aws --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Instalar Flutter (repositorio oficial, canal stable)
+        run: |
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Generar la plataforma web de Flutter
+        working-directory: app
+        run: flutter create . --project-name cartec_aula --platforms web >/dev/null
+
+      - name: Herramientas de Lambda (cargo-lambda con Zig, y AWS SAM)
+        run: |
+          pipx install cargo-lambda
+          pipx install aws-sam-cli
+          cargo lambda --version
+          sam --version
+
+      - name: Desplegar a preview
+        run: bash scripts/desplegar.sh preview

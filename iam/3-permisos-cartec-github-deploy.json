@@ -1,0 +1,132 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AmplifyDesplegarLaAppCartecLms",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:GetApp",
+        "amplifygen3:ListEnvironments",
+        "amplifygen3:GetEnvironment",
+        "amplifygen3:CreateDeployment",
+        "amplifygen3:GetDeployment",
+        "amplifygen3:ListDeploymentsForEnvironment",
+        "amplifygen3:ListBranches",
+        "amplifygen3:GetBranch",
+        "amplifygen3:ListApiKeys",
+        "amplifygen3:GetApiKey",
+        "amplifygen3:ListEnvironmentVariables",
+        "amplifygen3:TagResource",
+        "amplifygen3:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:amplifygen3:us-east-2:717827130960:app/cartec-lms",
+        "arn:aws:amplifygen3:us-east-2:717827130960:app/cartec-lms/*"
+      ]
+    },
+    {
+      "Sid": "AmplifySubirLaWebCompilada",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateSourceUpload",
+        "amplifygen3:GetSourceUpload",
+        "amplifygen3:ListSourceUploads",
+        "amplifygen3:ListApps"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CloudFormationSoloLasPilasDelLms",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:ListStackResources",
+        "cloudformation:GetTemplate",
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DeleteChangeSet"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-2:717827130960:stack/cartec-lms-api-*/*",
+        "arn:aws:cloudformation:us-east-2:717827130960:stack/aws-sam-cli-managed-default/*",
+        "arn:aws:cloudformation:us-east-2:aws:transform/Serverless-2016-10-31"
+      ]
+    },
+    {
+      "Sid": "CloudFormationValidar",
+      "Effect": "Allow",
+      "Action": ["cloudformation:ValidateTemplate"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "S3SoloElBucketDeSam",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-*",
+        "arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-*/*"
+      ]
+    },
+    {
+      "Sid": "LambdaSoloLaApiDelLms",
+      "Effect": "Allow",
+      "Action": "lambda:*",
+      "Resource": "arn:aws:lambda:us-east-2:717827130960:function:cartec-lms-api-*"
+    },
+    {
+      "Sid": "RolesDeLaLambdaSoloConLimite",
+      "Effect": "Allow",
+      "Action": ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Resource": "arn:aws:iam::717827130960:role/cartec-lms-api-*",
+      "Condition": {
+        "StringEquals": { "iam:PermissionsBoundary": "arn:aws:iam::717827130960:policy/cartec-limite-lambda" }
+      }
+    },
+    {
+      "Sid": "RolesDeLaLambdaLecturaYBorrado",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+        "iam:TagRole", "iam:UntagRole", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::717827130960:role/cartec-lms-api-*"
+    },
+    {
+      "Sid": "NuncaQuitarElLimite",
+      "Effect": "Deny",
+      "Action": ["iam:DeleteRolePermissionsBoundary", "iam:PutRolePermissionsBoundary"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PasarElRolSoloALambda",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::717827130960:role/cartec-lms-api-*",
+      "Condition": { "StringEquals": { "iam:PassedToService": "lambda.amazonaws.com" } }
+    },
+    {
+      "Sid": "LogsSoloDeLaApi",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:DeleteRetentionPolicy",
+        "logs:TagResource", "logs:UntagResource", "logs:ListTagsForResource", "logs:TagLogGroup"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-2:717827130960:log-group:/aws/lambda/cartec-lms-api-*",
+        "arn:aws:logs:us-east-2:717827130960:log-group:/aws/lambda/cartec-lms-api-*:*"
+      ]
+    },
+    {
+      "Sid": "LogsListar",
+      "Effect": "Allow",
+      "Action": "logs:DescribeLogGroups",
+      "Resource": "*"
+    }
+  ]
+}
