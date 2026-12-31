@@ -8,8 +8,7 @@ pub struct Slug(String);
 impl Slug {
     pub fn parse(texto: &str) -> Resultado<Self> {
         let s = texto.trim().to_ascii_lowercase();
-        let valido = (3..=40).contains(&s.len())
-            && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        let valido = (3..=40).contains(&s.len()) && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
         if valido {
             Ok(Slug(s))
         } else {

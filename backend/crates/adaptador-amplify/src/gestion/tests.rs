@@ -98,10 +98,7 @@ async fn ultimo_admin_llega_como_regla() {
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({"code": "P0001", "message": "ULTIMO_ADMIN"})))
         .mount(&s)
         .await;
-    let r = cliente(&s)
-        .await
-        .quitar_rol(&ctx(), TenantId(uuid::Uuid::nil()), &UsuarioId::parse("admin-1").unwrap(), Rol::Admin)
-        .await;
+    let r = cliente(&s).await.quitar_rol(&ctx(), TenantId(uuid::Uuid::nil()), &UsuarioId::parse("admin-1").unwrap(), Rol::Admin).await;
     assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::UltimoAdmin)));
 }
 
@@ -115,9 +112,5 @@ async fn asignar_rol_acepta_respuesta_vacia() {
         .expect(1)
         .mount(&s)
         .await;
-    cliente(&s)
-        .await
-        .asignar_rol(&ctx(), TenantId(uuid::Uuid::nil()), &UsuarioId::parse("alumno-a").unwrap(), Rol::Docente)
-        .await
-        .unwrap();
+    cliente(&s).await.asignar_rol(&ctx(), TenantId(uuid::Uuid::nil()), &UsuarioId::parse("alumno-a").unwrap(), Rol::Docente).await.unwrap();
 }

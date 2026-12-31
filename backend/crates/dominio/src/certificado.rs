@@ -10,8 +10,7 @@ impl CodigoCertificado {
     pub fn parse(texto: &str) -> Resultado<Self> {
         let c = texto.trim().to_ascii_uppercase();
         let grupos: Vec<&str> = c.split('-').collect();
-        let ok = grupos.len() == 4
-            && grupos.iter().all(|g| g.len() == 4 && g.chars().all(|ch| matches!(ch, '0'..='9' | 'A'..='F')));
+        let ok = grupos.len() == 4 && grupos.iter().all(|g| g.len() == 4 && g.chars().all(|ch| matches!(ch, '0'..='9' | 'A'..='F')));
         if ok {
             Ok(CodigoCertificado(c))
         } else {

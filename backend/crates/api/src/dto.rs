@@ -5,14 +5,16 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use aplicacion::EnlaceMaterial;
 use aplicacion::{DetalleCurso, PanelDocente, PreguntaEntrada};
-use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno};
 use dominio::aprendizaje::{ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::ResumenCurso;
 use dominio::certificado::CertificadoVerificado;
 use dominio::evaluacion::{EvaluacionParaRendir, ResultadoIntento};
+use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno};
 use dominio::identidad::Sesion;
 use dominio::institucion::Institucion;
+use dominio::materiales::{Material, PlanSubida};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
 
 // ------------------------------- Entradas -----------------------------
@@ -176,7 +178,13 @@ pub struct CursoOut {
 
 impl From<&ResumenCurso> for CursoOut {
     fn from(c: &ResumenCurso) -> Self {
-        Self { id: c.id.0, titulo: c.titulo.clone(), descripcion: c.descripcion.clone(), categoria: c.categoria.clone(), estado: c.estado.como_texto() }
+        Self {
+            id: c.id.0,
+            titulo: c.titulo.clone(),
+            descripcion: c.descripcion.clone(),
+            categoria: c.categoria.clone(),
+            estado: c.estado.como_texto(),
+        }
     }
 }
 
@@ -551,6 +559,130 @@ pub struct MiembroOut {
 
 impl From<Miembro> for MiembroOut {
     fn from(m: Miembro) -> Self {
-        Self { usuario_id: m.usuario.as_str().to_owned(), nombre: m.nombre, roles: m.roles.iter().map(|r| r.como_texto()).collect(), desde: m.desde }
+        Self {
+            usuario_id: m.usuario.as_str().to_owned(),
+            nombre: m.nombre,
+            roles: m.roles.iter().map(|r| r.como_texto()).collect(),
+            desde: m.desde,
+        }
     }
+}
+
+// ------------------------------ Materiales ----------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NuevoMaterialIn {
+    pub titulo: String,
+    pub nombre_archivo: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
+    #[serde(default)]
+    pub leccion_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartesIn {
+    pub upload_id: String,
+    pub numeros: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParteIn {
+    pub numero: u32,
+    pub etag: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompletarIn {
+    #[serde(default)]
+    pub upload_id: Option<String>,
+    #[serde(default)]
+    pub partes: Vec<ParteIn>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CancelarIn {
+    #[serde(default)]
+    pub upload_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct UrlParteOut {
+    pub numero: u32,
+    pub url: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "modo", rename_all = "snake_case")]
+pub enum PlanOut {
+    /// Un PUT con la cabecera Content-Type igual al tipo declarado.
+    Simple { material_id: Uuid, url: String },
+    /// Partes de `tamano_parte` bytes; pide más URL con /partes.
+    Multiparte { material_id: Uuid, upload_id: String, tamano_parte: u64, total_partes: u32, urls: Vec<UrlParteOut> },
+}
+
+impl PlanOut {
+    pub fn de(id: Uuid, p: PlanSubida) -> Self {
+        match p {
+            PlanSubida::Simple { url } => Self::Simple { material_id: id, url },
+            PlanSubida::Multiparte { upload_id, tamano_parte, total_partes, urls } => Self::Multiparte {
+                material_id: id,
+                upload_id,
+                tamano_parte,
+                total_partes,
+                urls: urls.into_iter().map(|(numero, url)| UrlParteOut { numero, url }).collect(),
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct MaterialOut {
+    pub id: Uuid,
+    pub leccion_id: Option<Uuid>,
+    pub titulo: String,
+    pub nombre_archivo: String,
+    pub tipo_mime: String,
+    pub categoria: &'static str,
+    pub tamano_bytes: u64,
+    pub estado: &'static str,
+    // La clave de S3 NO sale: el cliente pide un enlace firmado.
+}
+
+impl From<Material> for MaterialOut {
+    fn from(m: Material) -> Self {
+        Self {
+            id: m.id.0,
+            leccion_id: m.leccion.map(|l| l.0),
+            titulo: m.titulo,
+            nombre_archivo: m.nombre_archivo,
+            tipo_mime: m.tipo_mime,
+            categoria: m.categoria.como_texto(),
+            tamano_bytes: m.tamano_bytes,
+            estado: m.estado.como_texto(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct EnlaceOut {
+    pub url: String,
+    pub expira_en_seg: u64,
+    pub material: MaterialOut,
+}
+
+impl From<EnlaceMaterial> for EnlaceOut {
+    fn from(e: EnlaceMaterial) -> Self {
+        Self { url: e.url, expira_en_seg: e.expira_en_seg, material: e.material.into() }
+    }
+}
+
+#[derive(Serialize)]
+pub struct EstadoOut {
+    pub estado: &'static str,
 }

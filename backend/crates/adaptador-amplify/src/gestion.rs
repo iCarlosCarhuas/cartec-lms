@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 use aplicacion::puertos::RepositorioGestion;
 use aplicacion::Contexto;
-use dominio::gestion::{roles_desde, CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
+use dominio::gestion::{
+    roles_desde, CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId,
+};
 use dominio::ids::*;
 use dominio::institucion::Slug;
 use dominio::{ErrorDominio, Resultado};
@@ -183,21 +185,21 @@ impl RepositorioGestion for ClienteAmplify {
         let filas: Vec<FilaMiembro> = self.rpc(ctx, "miembros_institucion", json!({ "p_tenant": tenant.0 })).await?;
         filas
             .into_iter()
-            .map(|f| Ok(Miembro { usuario: UsuarioId::parse(&f.usuario_id)?, nombre: f.nombre, roles: roles_desde(&f.roles), desde: f.desde }))
+            .map(|f| {
+                Ok(Miembro { usuario: UsuarioId::parse(&f.usuario_id)?, nombre: f.nombre, roles: roles_desde(&f.roles), desde: f.desde })
+            })
             .collect()
     }
 
     async fn asignar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()> {
-        let _: serde_json::Value = self
-            .rpc(ctx, "asignar_rol", json!({ "p_tenant": tenant.0, "p_usuario": usuario.as_str(), "p_rol": rol.como_texto() }))
-            .await?;
+        let _: serde_json::Value =
+            self.rpc(ctx, "asignar_rol", json!({ "p_tenant": tenant.0, "p_usuario": usuario.as_str(), "p_rol": rol.como_texto() })).await?;
         Ok(())
     }
 
     async fn quitar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()> {
-        let _: serde_json::Value = self
-            .rpc(ctx, "quitar_rol", json!({ "p_tenant": tenant.0, "p_usuario": usuario.as_str(), "p_rol": rol.como_texto() }))
-            .await?;
+        let _: serde_json::Value =
+            self.rpc(ctx, "quitar_rol", json!({ "p_tenant": tenant.0, "p_usuario": usuario.as_str(), "p_rol": rol.como_texto() })).await?;
         Ok(())
     }
 }

@@ -238,7 +238,12 @@ impl RepositorioCatalogo for ClienteAmplify {
         Ok(Institucion { id: TenantId(t.id), slug: Slug::parse(&t.slug)?, nombre: t.nombre, registro_abierto: t.registro_abierto })
     }
 
-    async fn cursos_publicados(&self, ctx: &Contexto, tenant: TenantId, busqueda: Option<&TerminoBusqueda>) -> Resultado<Vec<ResumenCurso>> {
+    async fn cursos_publicados(
+        &self,
+        ctx: &Contexto,
+        tenant: TenantId,
+        busqueda: Option<&TerminoBusqueda>,
+    ) -> Resultado<Vec<ResumenCurso>> {
         let mut q = vec![
             ("select", SELECT_CURSO.to_string()),
             ("tenant_id", format!("eq.{tenant}")),
@@ -279,7 +284,13 @@ impl RepositorioCatalogo for ClienteAmplify {
                         .lecciones
                         .into_iter()
                         .map(|l| {
-                            Ok(Leccion { id: LeccionId(l.id), titulo: l.titulo, tipo: l.tipo.parse()?, duracion_min: l.duracion_min, orden: l.orden })
+                            Ok(Leccion {
+                                id: LeccionId(l.id),
+                                titulo: l.titulo,
+                                tipo: l.tipo.parse()?,
+                                duracion_min: l.duracion_min,
+                                orden: l.orden,
+                            })
                         })
                         .collect::<Resultado<_>>()?,
                 })
@@ -307,7 +318,12 @@ impl RepositorioCatalogo for ClienteAmplify {
             lecciones_completadas: mio.map(|e| e.lecciones_completadas.into_iter().map(LeccionId).collect()).unwrap_or_default(),
             evaluaciones: evaluaciones
                 .into_iter()
-                .map(|e| EvaluacionResumen { id: EvaluacionId(e.id), titulo: e.titulo, es_final: e.modulo_id.is_none(), modulo_id: e.modulo_id.map(ModuloId) })
+                .map(|e| EvaluacionResumen {
+                    id: EvaluacionId(e.id),
+                    titulo: e.titulo,
+                    es_final: e.modulo_id.is_none(),
+                    modulo_id: e.modulo_id.map(ModuloId),
+                })
                 .collect(),
         })
     }
@@ -333,7 +349,13 @@ impl RepositorioCatalogo for ClienteAmplify {
     async fn publicar(&self, ctx: &Contexto, curso: CursoId) -> Resultado<()> {
         // Si RLS no deja actualizar, PostgREST devuelve 0 filas (no error).
         let filas: Vec<FilaId> = self
-            .escribir(ctx, Method::PATCH, "cursos", &[("id", format!("eq.{curso}")), ("select", "id".into())], json!({ "estado": "publicado" }))
+            .escribir(
+                ctx,
+                Method::PATCH,
+                "cursos",
+                &[("id", format!("eq.{curso}")), ("select", "id".into())],
+                json!({ "estado": "publicado" }),
+            )
             .await?;
         if filas.is_empty() {
             return Err(ErrorDominio::NoAutorizado);
@@ -342,9 +364,15 @@ impl RepositorioCatalogo for ClienteAmplify {
     }
 
     async fn estadisticas(&self, slug: &Slug) -> Resultado<EstadisticasPublicas> {
-        let filas: Vec<FilaEstadisticas> = self.rpc(&Contexto::visitante(), "estadisticas_publicas", json!({ "p_slug": slug.as_str() })).await?;
+        let filas: Vec<FilaEstadisticas> =
+            self.rpc(&Contexto::visitante(), "estadisticas_publicas", json!({ "p_slug": slug.as_str() })).await?;
         let f = primero(filas, "estadísticas")?;
-        Ok(EstadisticasPublicas { cursos_activos: f.cursos_activos, alumnos: f.alumnos, certificados: f.certificados, tasa_aprobacion: f.tasa_aprobacion })
+        Ok(EstadisticasPublicas {
+            cursos_activos: f.cursos_activos,
+            alumnos: f.alumnos,
+            certificados: f.certificados,
+            tasa_aprobacion: f.tasa_aprobacion,
+        })
     }
 
     async fn reporte(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<FilaReporte>> {
@@ -373,9 +401,8 @@ impl RepositorioCatalogo for ClienteAmplify {
 #[async_trait]
 impl RepositorioAprendizaje for ClienteAmplify {
     async fn unirse(&self, ctx: &Contexto, slug: &Slug, nombre: Option<&NombrePersona>) -> Resultado<TenantId> {
-        let id: Uuid = self
-            .rpc(ctx, "unirse_a_institucion", json!({ "p_slug": slug.as_str(), "p_nombre": nombre.map(|n| n.as_str()) }))
-            .await?;
+        let id: Uuid =
+            self.rpc(ctx, "unirse_a_institucion", json!({ "p_slug": slug.as_str(), "p_nombre": nombre.map(|n| n.as_str()) })).await?;
         Ok(TenantId(id))
     }
 
@@ -386,7 +413,11 @@ impl RepositorioAprendizaje for ClienteAmplify {
 
     async fn contenido(&self, ctx: &Contexto, leccion: LeccionId) -> Resultado<ContenidoLeccion> {
         let filas: Vec<FilaContenido> = self
-            .leer(ctx, "contenidos_leccion", &[("select", "cuerpo,url_video,recurso_clave".into()), ("leccion_id", format!("eq.{leccion}"))])
+            .leer(
+                ctx,
+                "contenidos_leccion",
+                &[("select", "cuerpo,url_video,recurso_clave".into()), ("leccion_id", format!("eq.{leccion}"))],
+            )
             .await?;
         // RLS devuelve 0 filas si no estás inscrito: lo decimos con claridad.
         let f = filas.into_iter().next().ok_or(ErrorDominio::Regla(dominio::ReglaIncumplida::NoInscrito))?;
@@ -437,7 +468,11 @@ impl RepositorioEvaluaciones for ClienteAmplify {
                 ctx,
                 "evaluaciones",
                 &[
-                    ("select", "id,titulo,nota_aprobacion,max_intentos,modulo_id,preguntas(id,enunciado,puntaje,orden,opciones(id,texto,orden))".into()),
+                    (
+                        "select",
+                        "id,titulo,nota_aprobacion,max_intentos,modulo_id,preguntas(id,enunciado,puntaje,orden,opciones(id,texto,orden))"
+                            .into(),
+                    ),
                     ("id", format!("eq.{evaluacion}")),
                     ("preguntas.order", "orden.asc".into()),
                     ("preguntas.opciones.order", "orden.asc".into()),
@@ -471,7 +506,8 @@ impl RepositorioEvaluaciones for ClienteAmplify {
             .iter()
             .map(|(p, os)| json!({ "pregunta_id": p.0, "opciones": os.iter().map(|o| o.0).collect::<Vec<_>>() }))
             .collect();
-        let filas: Vec<FilaResultado> = self.rpc(ctx, "enviar_intento", json!({ "p_evaluacion": evaluacion.0, "p_respuestas": cuerpo })).await?;
+        let filas: Vec<FilaResultado> =
+            self.rpc(ctx, "enviar_intento", json!({ "p_evaluacion": evaluacion.0, "p_respuestas": cuerpo })).await?;
         let r = primero(filas, "resultado")?;
         Ok(ResultadoIntento {
             numero: r.numero,
@@ -484,7 +520,8 @@ impl RepositorioEvaluaciones for ClienteAmplify {
     }
 
     async fn verificar(&self, codigo: &CodigoCertificado) -> Resultado<Option<CertificadoVerificado>> {
-        let filas: Vec<FilaCertificado> = self.rpc(&Contexto::visitante(), "verificar_certificado", json!({ "p_codigo": codigo.as_str() })).await?;
+        let filas: Vec<FilaCertificado> =
+            self.rpc(&Contexto::visitante(), "verificar_certificado", json!({ "p_codigo": codigo.as_str() })).await?;
         filas
             .into_iter()
             .next()

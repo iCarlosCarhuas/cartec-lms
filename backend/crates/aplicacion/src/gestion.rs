@@ -6,7 +6,9 @@
 
 use uuid::Uuid;
 
-use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, PreguntaCruda, Rol, UsuarioId};
+use dominio::gestion::{
+    CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, PreguntaCruda, Rol, UsuarioId,
+};
 use dominio::ids::{CursoId, EvaluacionId, LeccionId, ModuloId};
 use dominio::institucion::Slug;
 use dominio::Resultado;
@@ -85,10 +87,8 @@ impl Lms {
         preguntas: Vec<PreguntaEntrada>,
     ) -> Resultado<EvaluacionId> {
         ctx.requiere_sesion()?;
-        let crudas = preguntas
-            .into_iter()
-            .map(|p| PreguntaCruda { enunciado: p.enunciado, puntaje: p.puntaje, opciones: p.opciones })
-            .collect();
+        let crudas =
+            preguntas.into_iter().map(|p| PreguntaCruda { enunciado: p.enunciado, puntaje: p.puntaje, opciones: p.opciones }).collect();
         let nueva = NuevaEvaluacion::parse(titulo, modulo.map(ModuloId), nota_aprobacion, max_intentos, crudas)?;
         self.gestion.crear_evaluacion(ctx, curso, &nueva).await
     }

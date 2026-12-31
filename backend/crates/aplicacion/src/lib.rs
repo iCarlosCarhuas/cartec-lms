@@ -7,8 +7,10 @@
 
 pub mod casos_de_uso;
 mod gestion;
+mod materiales;
 pub mod puertos;
 
 pub use casos_de_uso::{DetalleCurso, Lms};
 pub use gestion::{PanelDocente, PreguntaEntrada};
+pub use materiales::{AlmacenNoConfigurado, EnlaceMaterial};
 pub use puertos::Contexto;

@@ -68,7 +68,8 @@ impl ClienteAmplify {
         }
         let cookies = resp.headers().get_all(header::SET_COOKIE).iter().filter_map(|v| v.to_str().ok());
         let sesion = extraer_sesion(cookies).ok_or_else(|| ErrorDominio::NoDisponible("Auth no devolvió la cookie de sesión".into()))?;
-        let sesion = TokenSesion::parse(&sesion).map_err(|_| ErrorDominio::NoDisponible("cookie de sesión con formato inesperado".into()))?;
+        let sesion =
+            TokenSesion::parse(&sesion).map_err(|_| ErrorDominio::NoDisponible("cookie de sesión con formato inesperado".into()))?;
         let acceso = self.renovar(&sesion).await?;
         Ok(Sesion { sesion, acceso, acceso_expira_en_seg: VIDA_ACCESO_SEG })
     }

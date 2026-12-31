@@ -19,6 +19,7 @@ use dominio::gestion::*;
 use dominio::identidad::*;
 use dominio::ids::*;
 use dominio::institucion::*;
+use dominio::materiales::*;
 use dominio::reportes::*;
 use dominio::{ErrorDominio, Resultado};
 
@@ -29,58 +30,149 @@ fn caido<T>() -> Resultado<T> {
 
 #[async_trait]
 impl ProveedorIdentidad for Caido {
-    async fn registrar(&self, _: &Credenciales, _: &NombrePersona) -> Resultado<Sesion> { caido() }
-    async fn ingresar(&self, _: &Credenciales) -> Resultado<Sesion> { caido() }
-    async fn renovar(&self, _: &TokenSesion) -> Resultado<TokenAcceso> { caido() }
-    async fn salir(&self, _: &TokenSesion) -> Resultado<()> { caido() }
+    async fn registrar(&self, _: &Credenciales, _: &NombrePersona) -> Resultado<Sesion> {
+        caido()
+    }
+    async fn ingresar(&self, _: &Credenciales) -> Resultado<Sesion> {
+        caido()
+    }
+    async fn renovar(&self, _: &TokenSesion) -> Resultado<TokenAcceso> {
+        caido()
+    }
+    async fn salir(&self, _: &TokenSesion) -> Resultado<()> {
+        caido()
+    }
 }
 #[async_trait]
 impl RepositorioCatalogo for Caido {
-    async fn institucion(&self, _: &Slug) -> Resultado<Institucion> { caido() }
-    async fn cursos_publicados(&self, _: &Contexto, _: TenantId, _: Option<&TerminoBusqueda>) -> Resultado<Vec<ResumenCurso>> { caido() }
-    async fn estructura(&self, _: &Contexto, _: CursoId) -> Resultado<EstructuraCurso> { caido() }
-    async fn vista_personal(&self, _: &Contexto, _: CursoId) -> Resultado<VistaPersonal> { caido() }
-    async fn crear_curso(&self, _: &Contexto, _: TenantId, _: &NuevoCurso) -> Resultado<CursoId> { caido() }
-    async fn publicar(&self, _: &Contexto, _: CursoId) -> Resultado<()> { caido() }
-    async fn estadisticas(&self, _: &Slug) -> Resultado<EstadisticasPublicas> { caido() }
-    async fn reporte(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<FilaReporte>> { caido() }
+    async fn institucion(&self, _: &Slug) -> Resultado<Institucion> {
+        caido()
+    }
+    async fn cursos_publicados(&self, _: &Contexto, _: TenantId, _: Option<&TerminoBusqueda>) -> Resultado<Vec<ResumenCurso>> {
+        caido()
+    }
+    async fn estructura(&self, _: &Contexto, _: CursoId) -> Resultado<EstructuraCurso> {
+        caido()
+    }
+    async fn vista_personal(&self, _: &Contexto, _: CursoId) -> Resultado<VistaPersonal> {
+        caido()
+    }
+    async fn crear_curso(&self, _: &Contexto, _: TenantId, _: &NuevoCurso) -> Resultado<CursoId> {
+        caido()
+    }
+    async fn publicar(&self, _: &Contexto, _: CursoId) -> Resultado<()> {
+        caido()
+    }
+    async fn estadisticas(&self, _: &Slug) -> Resultado<EstadisticasPublicas> {
+        caido()
+    }
+    async fn reporte(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<FilaReporte>> {
+        caido()
+    }
 }
 #[async_trait]
 impl RepositorioAprendizaje for Caido {
-    async fn unirse(&self, _: &Contexto, _: &Slug, _: Option<&NombrePersona>) -> Resultado<TenantId> { caido() }
-    async fn inscribir(&self, _: &Contexto, _: CursoId) -> Resultado<InscripcionId> { caido() }
-    async fn contenido(&self, _: &Contexto, _: LeccionId) -> Resultado<ContenidoLeccion> { caido() }
-    async fn completar(&self, _: &Contexto, _: LeccionId) -> Resultado<bool> { caido() }
-    async fn mis_cursos(&self, _: &Contexto) -> Resultado<Vec<CursoEnProgreso>> { caido() }
+    async fn unirse(&self, _: &Contexto, _: &Slug, _: Option<&NombrePersona>) -> Resultado<TenantId> {
+        caido()
+    }
+    async fn inscribir(&self, _: &Contexto, _: CursoId) -> Resultado<InscripcionId> {
+        caido()
+    }
+    async fn contenido(&self, _: &Contexto, _: LeccionId) -> Resultado<ContenidoLeccion> {
+        caido()
+    }
+    async fn completar(&self, _: &Contexto, _: LeccionId) -> Resultado<bool> {
+        caido()
+    }
+    async fn mis_cursos(&self, _: &Contexto) -> Resultado<Vec<CursoEnProgreso>> {
+        caido()
+    }
 }
 #[async_trait]
 impl RepositorioEvaluaciones for Caido {
-    async fn para_rendir(&self, _: &Contexto, _: EvaluacionId) -> Resultado<EvaluacionParaRendir> { caido() }
-    async fn enviar(&self, _: &Contexto, _: EvaluacionId, _: &RespuestasEnviadas) -> Resultado<ResultadoIntento> { caido() }
-    async fn verificar(&self, _: &CodigoCertificado) -> Resultado<Option<CertificadoVerificado>> { caido() }
+    async fn para_rendir(&self, _: &Contexto, _: EvaluacionId) -> Resultado<EvaluacionParaRendir> {
+        caido()
+    }
+    async fn enviar(&self, _: &Contexto, _: EvaluacionId, _: &RespuestasEnviadas) -> Resultado<ResultadoIntento> {
+        caido()
+    }
+    async fn verificar(&self, _: &CodigoCertificado) -> Resultado<Option<CertificadoVerificado>> {
+        caido()
+    }
 }
 #[async_trait]
 impl RepositorioGestion for Caido {
-    async fn mi_contexto(&self, _: &Contexto, _: &Slug) -> Resultado<MiContexto> { caido() }
-    async fn cursos_gestionados(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<CursoGestionado>> { caido() }
-    async fn crear_modulo(&self, _: &Contexto, _: CursoId, _: &NuevoModulo) -> Resultado<ModuloId> { caido() }
-    async fn eliminar_modulo(&self, _: &Contexto, _: ModuloId) -> Resultado<()> { caido() }
-    async fn crear_leccion(&self, _: &Contexto, _: ModuloId, _: &NuevaLeccion) -> Resultado<LeccionId> { caido() }
-    async fn eliminar_leccion(&self, _: &Contexto, _: LeccionId) -> Resultado<()> { caido() }
-    async fn crear_evaluacion(&self, _: &Contexto, _: CursoId, _: &NuevaEvaluacion) -> Resultado<EvaluacionId> { caido() }
-    async fn notas(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<NotaAlumno>> { caido() }
-    async fn miembros(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Miembro>> { caido() }
-    async fn asignar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> { caido() }
-    async fn quitar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> { caido() }
+    async fn mi_contexto(&self, _: &Contexto, _: &Slug) -> Resultado<MiContexto> {
+        caido()
+    }
+    async fn cursos_gestionados(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<CursoGestionado>> {
+        caido()
+    }
+    async fn crear_modulo(&self, _: &Contexto, _: CursoId, _: &NuevoModulo) -> Resultado<ModuloId> {
+        caido()
+    }
+    async fn eliminar_modulo(&self, _: &Contexto, _: ModuloId) -> Resultado<()> {
+        caido()
+    }
+    async fn crear_leccion(&self, _: &Contexto, _: ModuloId, _: &NuevaLeccion) -> Resultado<LeccionId> {
+        caido()
+    }
+    async fn eliminar_leccion(&self, _: &Contexto, _: LeccionId) -> Resultado<()> {
+        caido()
+    }
+    async fn crear_evaluacion(&self, _: &Contexto, _: CursoId, _: &NuevaEvaluacion) -> Resultado<EvaluacionId> {
+        caido()
+    }
+    async fn notas(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<NotaAlumno>> {
+        caido()
+    }
+    async fn miembros(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Miembro>> {
+        caido()
+    }
+    async fn asignar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> {
+        caido()
+    }
+    async fn quitar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> {
+        caido()
+    }
+}
+#[async_trait]
+impl RepositorioMateriales for Caido {
+    async fn registrar(&self, _: &Contexto, _: CursoId, _: Option<LeccionId>, _: &NuevoMaterial) -> Resultado<MaterialRegistrado> {
+        caido()
+    }
+    async fn de_curso(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<Material>> {
+        caido()
+    }
+    async fn uno(&self, _: &Contexto, _: MaterialId) -> Resultado<Material> {
+        caido()
+    }
+    async fn marcar_subido(&self, _: &Contexto, _: MaterialId, _: u64, _: &str) -> Resultado<EstadoMaterial> {
+        caido()
+    }
+    async fn eliminar(&self, _: &Contexto, _: MaterialId) -> Resultado<ClaveObjeto> {
+        caido()
+    }
 }
 #[async_trait]
 impl Notificador for Caido {
-    async fn certificado_emitido(&self, _: &CodigoCertificado, _: &str) -> Resultado<()> { Ok(()) }
+    async fn certificado_emitido(&self, _: &CodigoCertificado, _: &str) -> Resultado<()> {
+        Ok(())
+    }
 }
 
 fn app() -> axum::Router {
     let c = Arc::new(Caido);
-    let lms = Lms { identidad: c.clone(), catalogo: c.clone(), aprendizaje: c.clone(), evaluaciones: c.clone(), gestion: c.clone(), notificador: c };
+    let lms = Lms {
+        identidad: c.clone(),
+        catalogo: c.clone(),
+        aprendizaje: c.clone(),
+        evaluaciones: c.clone(),
+        gestion: c.clone(),
+        materiales: c.clone(),
+        almacen: Arc::new(aplicacion::AlmacenNoConfigurado),
+        notificador: c,
+    };
     super::router(lms, vec![])
 }
 
@@ -162,4 +254,36 @@ async fn evaluacion_invalida_se_rechaza_antes_del_backend() {
     let (e, _, c) = llamar(req).await;
     assert_eq!(e, StatusCode::BAD_REQUEST, "sin opción correcta: 400 y el backend (caído) ni se entera");
     assert!(c["mensaje"].as_str().unwrap().contains("correcta"));
+}
+
+#[tokio::test]
+async fn materiales_validan_antes_de_tocar_la_base() {
+    let post = |uri: &str, cuerpo: &str| {
+        Request::post(uri)
+            .header("content-type", "application/json")
+            .header("authorization", "Bearer jwt")
+            .body(Body::from(cuerpo.to_owned()))
+            .unwrap()
+    };
+    let curso = "/v1/cursos/00000000-0000-0000-0000-000000000001/materiales";
+    // Un .exe se rechaza en la API: la base (caída) ni se entera.
+    let (e, _, c) =
+        llamar(post(curso, r#"{"titulo":"Programa","nombre_archivo":"a.exe","tipo_mime":"application/x-msdownload","tamano_bytes":10}"#))
+            .await;
+    assert_eq!((e, c["error"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("ARCHIVO_NO_PERMITIDO")));
+    // Un campo extra (p. ej. la clave de S3) no se acepta.
+    let (e, _, _) =
+        llamar(post(curso, r#"{"titulo":"Guía","nombre_archivo":"g.pdf","tipo_mime":"application/pdf","tamano_bytes":10,"clave_s3":"x"}"#))
+            .await;
+    assert!(e.is_client_error());
+    // Sin token: 401.
+    let (e, _, _) = llamar(get("/v1/materiales/00000000-0000-0000-0000-000000000001/enlace")).await;
+    assert_eq!(e, StatusCode::UNAUTHORIZED);
+    // ETag con caracteres raros: 400.
+    let (e, _, _) = llamar(post(
+        "/v1/materiales/00000000-0000-0000-0000-000000000001/completar",
+        r#"{"upload_id":"u","partes":[{"numero":1,"etag":"<x>"}]}"#,
+    ))
+    .await;
+    assert_eq!(e, StatusCode::BAD_REQUEST);
 }

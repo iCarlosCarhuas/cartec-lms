@@ -12,7 +12,8 @@ use crate::gestion::PreguntaEntrada;
 use dominio::catalogo::{EstadoCurso, Leccion, Modulo, TipoLeccion};
 use dominio::evaluacion::{OpcionParaRendir, PreguntaParaRendir};
 use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
-use dominio::ids::{ModuloId, TenantId};
+use dominio::ids::{MaterialId, ModuloId, TenantId};
+use dominio::materiales::*;
 
 #[derive(Default)]
 struct Registro {
@@ -72,13 +73,25 @@ impl RepositorioCatalogo for Falso {
     }
     async fn estructura(&self, _c: &Contexto, curso: CursoId) -> Resultado<EstructuraCurso> {
         Ok(EstructuraCurso {
-            curso: ResumenCurso { id: curso, titulo: "Física".into(), descripcion: String::new(), categoria: None, estado: EstadoCurso::Borrador },
+            curso: ResumenCurso {
+                id: curso,
+                titulo: "Física".into(),
+                descripcion: String::new(),
+                categoria: None,
+                estado: EstadoCurso::Borrador,
+            },
             modulos: vec![Modulo {
                 id: ModuloId(Uuid::new_v4()),
                 titulo: "M1".into(),
                 orden: 1,
                 lecciones: (0..self.lecciones)
-                    .map(|i| Leccion { id: LeccionId(Uuid::from_u128(i as u128)), titulo: format!("L{i}"), tipo: TipoLeccion::Texto, duracion_min: None, orden: i as i16 + 1 })
+                    .map(|i| Leccion {
+                        id: LeccionId(Uuid::from_u128(i as u128)),
+                        titulo: format!("L{i}"),
+                        tipo: TipoLeccion::Texto,
+                        duracion_min: None,
+                        orden: i as i16 + 1,
+                    })
                     .collect(),
             }],
         })
@@ -178,6 +191,8 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             aprendizaje: f.clone(),
             evaluaciones: f.clone(),
             gestion: Arc::new(FalsoGestion { reg: reg.clone(), roles: vec![Rol::Alumno] }),
+            materiales: Arc::new(FalsosMateriales::new(reg.clone())),
+            almacen: Arc::new(FalsoAlmacen::new(reg.clone())),
             notificador: f,
         },
         reg,
@@ -253,10 +268,7 @@ async fn rendir_valida_antes_de_gastar_un_intento() {
 #[tokio::test]
 async fn rendir_y_avisar_aunque_el_aviso_falle() {
     let (lms, reg) = lms(true, 1, true);
-    let r = lms
-        .rendir(&ctx(), EvaluacionId(Uuid::nil()), vec![(Uuid::from_u128(1), vec![Uuid::from_u128(11)])])
-        .await
-        .unwrap();
+    let r = lms.rendir(&ctx(), EvaluacionId(Uuid::nil()), vec![(Uuid::from_u128(1), vec![Uuid::from_u128(11)])]).await.unwrap();
     assert!(r.aprobado && r.certificado.is_some());
     assert_eq!(reg.vistas(), vec!["enviar:1", "aviso:A1B2-C3D4-E5F6-0718"]);
 }
@@ -265,10 +277,7 @@ async fn rendir_y_avisar_aunque_el_aviso_falle() {
 async fn verificar_rechaza_codigos_malformados_sin_consultar() {
     let (lms, _) = lms(true, 1, false);
     assert!(matches!(lms.verificar_certificado("hola").await.unwrap_err(), ErrorDominio::Validacion(_)));
-    assert_eq!(
-        lms.verificar_certificado("A1B2-C3D4-E5F6-0718").await.unwrap_err(),
-        ErrorDominio::NoEncontrado("certificado")
-    );
+    assert_eq!(lms.verificar_certificado("A1B2-C3D4-E5F6-0718").await.unwrap_err(), ErrorDominio::NoEncontrado("certificado"));
 }
 
 // ---------------------------- Gestión ---------------------------------
@@ -282,7 +291,12 @@ struct FalsoGestion {
 impl RepositorioGestion for FalsoGestion {
     async fn mi_contexto(&self, _ctx: &Contexto, _slug: &Slug) -> Resultado<MiContexto> {
         self.reg.anotar("mi_contexto");
-        Ok(MiContexto { tenant: TenantId(Uuid::nil()), institucion: "CARTEC".into(), nombre: Some("Ana".into()), roles: self.roles.clone() })
+        Ok(MiContexto {
+            tenant: TenantId(Uuid::nil()),
+            institucion: "CARTEC".into(),
+            nombre: Some("Ana".into()),
+            roles: self.roles.clone(),
+        })
     }
     async fn cursos_gestionados(&self, _ctx: &Contexto, _t: TenantId) -> Resultado<Vec<CursoGestionado>> {
         self.reg.anotar("cursos_gestionados");
@@ -365,5 +379,159 @@ async fn evaluacion_sin_correcta_no_llega_a_la_base() {
     let (l, reg) = lms_con_roles(vec![Rol::Docente]);
     let p = PreguntaEntrada { enunciado: "¿2 + 2?".into(), puntaje: None, opciones: vec![("4".into(), false), ("5".into(), false)] };
     assert!(l.crear_evaluacion(&ctx(), CursoId(Uuid::nil()), "Examen", None, 60.0, 3, vec![p]).await.is_err());
+    assert!(reg.vistas().is_empty());
+}
+
+// ---------------------------- Materiales ------------------------------
+
+const U: &str = "00000000-0000-0000-0000-000000000001";
+
+struct FalsosMateriales {
+    reg: Arc<Registro>,
+    tamano: Mutex<u64>,
+    estado: Mutex<EstadoMaterial>,
+    categoria: Mutex<Categoria>,
+}
+impl FalsosMateriales {
+    fn new(reg: Arc<Registro>) -> Self {
+        Self { reg, tamano: Mutex::new(0), estado: Mutex::new(EstadoMaterial::Pendiente), categoria: Mutex::new(Categoria::Documento) }
+    }
+    fn clave() -> ClaveObjeto {
+        ClaveObjeto::parse(&format!("t/{U}/c/{U}/{U}.mp4")).unwrap()
+    }
+}
+
+#[async_trait]
+impl RepositorioMateriales for FalsosMateriales {
+    async fn registrar(&self, _: &Contexto, _: CursoId, _: Option<LeccionId>, n: &NuevoMaterial) -> Resultado<MaterialRegistrado> {
+        self.reg.anotar(format!("registrar:{}", n.tamano_bytes));
+        *self.tamano.lock().unwrap() = n.tamano_bytes;
+        *self.categoria.lock().unwrap() = n.categoria;
+        Ok(MaterialRegistrado { id: MaterialId(Uuid::nil()), clave: Self::clave() })
+    }
+    async fn de_curso(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<Material>> {
+        Ok(vec![])
+    }
+    async fn uno(&self, _: &Contexto, id: MaterialId) -> Resultado<Material> {
+        Ok(Material {
+            id,
+            curso: CursoId(Uuid::nil()),
+            leccion: None,
+            titulo: "Clase".into(),
+            nombre_archivo: "clase.mp4".into(),
+            tipo_mime: "video/mp4".into(),
+            categoria: *self.categoria.lock().unwrap(),
+            tamano_bytes: *self.tamano.lock().unwrap(),
+            estado: *self.estado.lock().unwrap(),
+            clave: Self::clave(),
+        })
+    }
+    async fn marcar_subido(&self, _: &Contexto, _: MaterialId, real: u64, _: &str) -> Resultado<EstadoMaterial> {
+        let e = if real == *self.tamano.lock().unwrap() { EstadoMaterial::Listo } else { EstadoMaterial::Error };
+        *self.estado.lock().unwrap() = e;
+        self.reg.anotar(format!("marcar:{}", e.como_texto()));
+        Ok(e)
+    }
+    async fn eliminar(&self, _: &Contexto, _: MaterialId) -> Resultado<ClaveObjeto> {
+        self.reg.anotar("eliminar_fila");
+        Ok(Self::clave())
+    }
+}
+
+struct FalsoAlmacen {
+    reg: Arc<Registro>,
+    tamano_real: Mutex<Option<u64>>,
+}
+impl FalsoAlmacen {
+    fn new(reg: Arc<Registro>) -> Self {
+        Self { reg, tamano_real: Mutex::new(None) }
+    }
+}
+
+#[async_trait]
+impl AlmacenArchivos for FalsoAlmacen {
+    async fn url_subida(&self, c: &ClaveObjeto, _: &str, _: u64, _: u64) -> Resultado<String> {
+        self.reg.anotar("url_subida");
+        Ok(format!("https://s3.test/{c}?firma"))
+    }
+    async fn iniciar_partes(&self, _: &ClaveObjeto, _: &str) -> Resultado<String> {
+        self.reg.anotar("iniciar_partes");
+        Ok("UP1".into())
+    }
+    async fn urls_partes(&self, _: &ClaveObjeto, _: &str, n: &[u32], _: u64) -> Resultado<Vec<(u32, String)>> {
+        Ok(n.iter().map(|i| (*i, format!("https://s3.test/parte/{i}"))).collect())
+    }
+    async fn completar_partes(&self, _: &ClaveObjeto, _: &str, p: &[ParteSubida]) -> Resultado<()> {
+        self.reg.anotar(format!("completar:{}", p.len()));
+        Ok(())
+    }
+    async fn abortar_partes(&self, _: &ClaveObjeto, _: &str) -> Resultado<()> {
+        Ok(())
+    }
+    async fn info(&self, _: &ClaveObjeto) -> Resultado<Option<InfoObjeto>> {
+        Ok(self.tamano_real.lock().unwrap().map(|t| InfoObjeto { tamano_bytes: t, tipo_mime: "video/mp4".into() }))
+    }
+    async fn url_descarga(&self, _: &ClaveObjeto, vida: u64) -> Resultado<String> {
+        Ok(format!("https://cdn.test/x?Expires={vida}"))
+    }
+    async fn eliminar(&self, _: &ClaveObjeto) -> Resultado<()> {
+        self.reg.anotar("eliminar_objeto");
+        Ok(())
+    }
+}
+
+fn lms_materiales() -> (Lms, Arc<Registro>, Arc<FalsoAlmacen>) {
+    let (mut l, reg) = lms(true, 1, false);
+    let a = Arc::new(FalsoAlmacen::new(reg.clone()));
+    l.almacen = a.clone();
+    (l, reg, a)
+}
+
+#[tokio::test]
+async fn pdf_chico_se_sube_de_una_vez() {
+    let (l, reg, _) = lms_materiales();
+    let (_, plan) = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Guía", "guia.pdf", "application/pdf", 2 * MIB).await.unwrap();
+    assert!(matches!(plan, PlanSubida::Simple { .. }));
+    assert_eq!(reg.vistas()[0], format!("registrar:{}", 2 * MIB), "primero la base, después S3");
+}
+
+#[tokio::test]
+async fn video_grande_va_en_partes_y_se_comprueba_al_final() {
+    let (l, reg, almacen) = lms_materiales();
+    let tam = 100 * MIB;
+    let (id, plan) = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Clase 1", "clase.mp4", "video/mp4", tam).await.unwrap();
+    let PlanSubida::Multiparte { total_partes, urls, .. } = plan else { panic!("debía ser en partes") };
+    assert_eq!(total_partes, 7);
+    assert_eq!(urls.len(), 7);
+
+    // Faltan partes: no se completa.
+    let partes: Vec<ParteSubida> = (1..=6).map(|n| ParteSubida::parse(n, "\"abc\"").unwrap()).collect();
+    assert_eq!(l.completar_subida(&ctx(), id, Some("UP1"), partes).await, Err(ErrorDominio::Regla(ReglaIncumplida::SubidaIncompleta)));
+
+    // Todas las partes, pero S3 dice otro tamaño: se borra y es error.
+    *almacen.tamano_real.lock().unwrap() = Some(tam - 1);
+    let partes: Vec<ParteSubida> = (1..=7).rev().map(|n| ParteSubida::parse(n, "\"abc\"").unwrap()).collect();
+    assert!(l.completar_subida(&ctx(), id, Some("UP1"), partes).await.is_err());
+    assert!(reg.vistas().contains(&"eliminar_objeto".to_string()));
+}
+
+#[tokio::test]
+async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
+    let (l, _, almacen) = lms_materiales();
+    let tam = 10 * MIB;
+    let (id, _) = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Clase corta", "c.mp4", "video/mp4", tam).await.unwrap();
+    *almacen.tamano_real.lock().unwrap() = Some(tam);
+    assert_eq!(l.completar_subida(&ctx(), id, None, vec![]).await, Ok(EstadoMaterial::Listo));
+    let e = l.enlace_material(&ctx(), id).await.unwrap();
+    assert_eq!(e.expira_en_seg, 4 * 3600);
+    // Ya no está pendiente: no se puede "completar" otra vez.
+    assert!(matches!(l.completar_subida(&ctx(), id, None, vec![]).await, Err(ErrorDominio::Conflicto(_))));
+}
+
+#[tokio::test]
+async fn tipo_no_permitido_ni_llega_a_la_base() {
+    let (l, reg, _) = lms_materiales();
+    let r = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Script", "x.html", "text/html", 10).await;
+    assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::ArchivoNoPermitido)));
     assert!(reg.vistas().is_empty());
 }

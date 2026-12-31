@@ -101,12 +101,7 @@ impl EstructuraCurso {
     }
 
     pub fn duracion_total_min(&self) -> u32 {
-        self.modulos
-            .iter()
-            .flat_map(|m| &m.lecciones)
-            .filter_map(|l| l.duracion_min)
-            .map(u32::from)
-            .sum()
+        self.modulos.iter().flat_map(|m| &m.lecciones).filter_map(|l| l.duracion_min).map(u32::from).sum()
     }
 
     /// Regla: un curso sin lecciones no se publica.
@@ -156,11 +151,8 @@ pub struct TerminoBusqueda(String);
 
 impl TerminoBusqueda {
     pub fn parse(texto: Option<&str>) -> Option<Self> {
-        let limpio: String = texto?
-            .chars()
-            .filter(|c| c.is_alphanumeric() || c.is_whitespace() || "-áéíóúñü".contains(*c))
-            .take(80)
-            .collect();
+        let limpio: String =
+            texto?.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || "-áéíóúñü".contains(*c)).take(80).collect();
         let limpio = limpio.split_whitespace().collect::<Vec<_>>().join(" ");
         (!limpio.is_empty()).then_some(TerminoBusqueda(limpio))
     }
@@ -210,10 +202,7 @@ mod tests {
 
     #[test]
     fn no_se_publica_vacio() {
-        assert_eq!(
-            estructura(&[0, 0]).validar_publicable(),
-            Err(ErrorDominio::Regla(ReglaIncumplida::CursoSinLecciones))
-        );
+        assert_eq!(estructura(&[0, 0]).validar_publicable(), Err(ErrorDominio::Regla(ReglaIncumplida::CursoSinLecciones)));
         assert!(estructura(&[1]).validar_publicable().is_ok());
     }
 

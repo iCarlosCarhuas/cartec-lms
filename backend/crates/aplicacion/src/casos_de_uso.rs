@@ -24,6 +24,8 @@ pub struct Lms {
     pub aprendizaje: Arc<dyn RepositorioAprendizaje>,
     pub evaluaciones: Arc<dyn RepositorioEvaluaciones>,
     pub gestion: Arc<dyn RepositorioGestion>,
+    pub materiales: Arc<dyn RepositorioMateriales>,
+    pub almacen: Arc<dyn AlmacenArchivos>,
     pub notificador: Arc<dyn Notificador>,
 }
 
@@ -92,15 +94,10 @@ impl Lms {
 
     pub async fn detalle_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<DetalleCurso> {
         let estructura = self.catalogo.estructura(ctx, curso).await?;
-        let personal = if ctx.acceso.is_some() {
-            self.catalogo.vista_personal(ctx, curso).await?
-        } else {
-            VistaPersonal::default()
-        };
-        let avance = personal.inscrito.then(|| Avance {
-            completadas: personal.lecciones_completadas.len() as u32,
-            total: estructura.total_lecciones(),
-        });
+        let personal = if ctx.acceso.is_some() { self.catalogo.vista_personal(ctx, curso).await? } else { VistaPersonal::default() };
+        let avance = personal
+            .inscrito
+            .then(|| Avance { completadas: personal.lecciones_completadas.len() as u32, total: estructura.total_lecciones() });
         Ok(DetalleCurso { estructura, personal, avance })
     }
 
@@ -175,10 +172,7 @@ impl Lms {
     pub async fn rendir(&self, ctx: &Contexto, id: EvaluacionId, crudas: Vec<(Uuid, Vec<Uuid>)>) -> Resultado<ResultadoIntento> {
         ctx.requiere_sesion()?;
         let evaluacion = self.evaluaciones.para_rendir(ctx, id).await?;
-        let crudas = crudas
-            .into_iter()
-            .map(|(p, os)| (PreguntaId(p), os.into_iter().map(OpcionId).collect()))
-            .collect();
+        let crudas = crudas.into_iter().map(|(p, os)| (PreguntaId(p), os.into_iter().map(OpcionId).collect())).collect();
         let respuestas = RespuestasEnviadas::validar(&evaluacion, crudas)?;
         let resultado = self.evaluaciones.enviar(ctx, id, &respuestas).await?;
 

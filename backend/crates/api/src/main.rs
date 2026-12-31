@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use adaptador_amplify::{ClienteAmplify, ConfigAmplify, NotificadorRegistro};
-use aplicacion::Lms;
+use adaptador_s3::{AlmacenS3, ConfigAlmacen};
+use aplicacion::puertos::AlmacenArchivos;
+use aplicacion::{AlmacenNoConfigurado, Lms};
 use tracing_subscriber::EnvFilter;
 
 mod dto;
@@ -24,12 +26,23 @@ async fn main() -> Result<(), Fallo> {
 
     let cfg = ConfigAmplify::desde_entorno()?;
     let amplify = Arc::new(ClienteAmplify::nuevo(cfg)?);
+    // Sin MATERIALES_BUCKET la API funciona igual; solo los materiales
+    // responden "no disponible". Así se puede desplegar por partes.
+    let almacen: Arc<dyn AlmacenArchivos> = match ConfigAlmacen::desde_entorno() {
+        Some(c) => Arc::new(AlmacenS3::nuevo(c).await?),
+        None => {
+            tracing::warn!("MATERIALES_BUCKET vacío: materiales desactivados");
+            Arc::new(AlmacenNoConfigurado)
+        }
+    };
     let lms = Lms {
         identidad: amplify.clone(),
         catalogo: amplify.clone(),
         aprendizaje: amplify.clone(),
         evaluaciones: amplify.clone(),
-        gestion: amplify,
+        gestion: amplify.clone(),
+        materiales: amplify,
+        almacen,
         notificador: Arc::new(NotificadorRegistro),
     };
     let app = rutas::router(lms, rutas::origenes_cors_desde_entorno());

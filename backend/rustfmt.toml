@@ -1,0 +1,3 @@
+# Estilo del código Rust (cargo fmt). Líneas largas: el código se lee en pantallas anchas.
+max_width = 140
+use_small_heuristics = "Max"

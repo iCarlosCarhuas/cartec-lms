@@ -306,7 +306,9 @@ impl NuevaEvaluacion {
                 let opciones = p
                     .opciones
                     .into_iter()
-                    .map(|(t, correcta)| Ok(NuevaOpcion { texto: texto_entre(&t, 1, 1000, &format!("cada opción de la pregunta {n}"))?, correcta }))
+                    .map(|(t, correcta)| {
+                        Ok(NuevaOpcion { texto: texto_entre(&t, 1, 1000, &format!("cada opción de la pregunta {n}"))?, correcta })
+                    })
                     .collect::<Resultado<_>>()?;
                 Ok(NuevaPregunta { enunciado, puntaje, opciones })
             })
@@ -354,7 +356,11 @@ mod tests {
     }
 
     fn pregunta(opciones: &[(&str, bool)]) -> PreguntaCruda {
-        PreguntaCruda { enunciado: "¿Cuánto es 2 + 2?".into(), puntaje: None, opciones: opciones.iter().map(|(t, c)| (t.to_string(), *c)).collect() }
+        PreguntaCruda {
+            enunciado: "¿Cuánto es 2 + 2?".into(),
+            puntaje: None,
+            opciones: opciones.iter().map(|(t, c)| (t.to_string(), *c)).collect(),
+        }
     }
 
     #[test]
@@ -369,7 +375,16 @@ mod tests {
 
     #[test]
     fn avance_en_porcentaje() {
-        let n = NotaAlumno { alumno: "a".into(), nombre: "A".into(), completadas: 1, total: 3, intentos: 0, mejor_nota: None, aprobado: false, certificado: None };
+        let n = NotaAlumno {
+            alumno: "a".into(),
+            nombre: "A".into(),
+            completadas: 1,
+            total: 3,
+            intentos: 0,
+            mejor_nota: None,
+            aprobado: false,
+            certificado: None,
+        };
         assert_eq!(n.porcentaje_avance(), 33);
     }
 }

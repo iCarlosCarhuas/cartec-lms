@@ -8,8 +8,9 @@ use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, RespuestasEnviadas, ResultadoIntento};
 use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
 use dominio::identidad::{Credenciales, NombrePersona, Sesion, TokenAcceso, TokenSesion};
-use dominio::ids::{CursoId, EvaluacionId, InscripcionId, LeccionId, ModuloId, TenantId};
+use dominio::ids::{CursoId, EvaluacionId, InscripcionId, LeccionId, MaterialId, ModuloId, TenantId};
 use dominio::institucion::{Institucion, Slug};
+use dominio::materiales::{ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, ParteSubida};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
 use dominio::{ErrorDominio, Resultado};
 
@@ -54,7 +55,8 @@ pub trait ProveedorIdentidad: Send + Sync {
 #[async_trait]
 pub trait RepositorioCatalogo: Send + Sync {
     async fn institucion(&self, slug: &Slug) -> Resultado<Institucion>;
-    async fn cursos_publicados(&self, ctx: &Contexto, tenant: TenantId, busqueda: Option<&TerminoBusqueda>) -> Resultado<Vec<ResumenCurso>>;
+    async fn cursos_publicados(&self, ctx: &Contexto, tenant: TenantId, busqueda: Option<&TerminoBusqueda>)
+        -> Resultado<Vec<ResumenCurso>>;
     async fn estructura(&self, ctx: &Contexto, curso: CursoId) -> Resultado<EstructuraCurso>;
     async fn vista_personal(&self, ctx: &Contexto, curso: CursoId) -> Resultado<VistaPersonal>;
     async fn crear_curso(&self, ctx: &Contexto, tenant: TenantId, nuevo: &NuevoCurso) -> Resultado<CursoId>;
@@ -94,6 +96,44 @@ pub trait RepositorioGestion: Send + Sync {
     async fn miembros(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<Miembro>>;
     async fn asignar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()>;
     async fn quitar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()>;
+}
+
+/// Metadatos de los materiales, en la base (con la RLS del usuario).
+#[async_trait]
+pub trait RepositorioMateriales: Send + Sync {
+    async fn registrar(
+        &self,
+        ctx: &Contexto,
+        curso: CursoId,
+        leccion: Option<LeccionId>,
+        nuevo: &NuevoMaterial,
+    ) -> Resultado<MaterialRegistrado>;
+    async fn de_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<Vec<Material>>;
+    async fn uno(&self, ctx: &Contexto, id: MaterialId) -> Resultado<Material>;
+    async fn marcar_subido(&self, ctx: &Contexto, id: MaterialId, tamano_real: u64, tipo_real: &str) -> Resultado<EstadoMaterial>;
+    /// Borra la fila y devuelve la clave del objeto para borrarlo de S3.
+    async fn eliminar(&self, ctx: &Contexto, id: MaterialId) -> Resultado<ClaveObjeto>;
+}
+
+/// Lo que S3 dice de un objeto ya subido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoObjeto {
+    pub tamano_bytes: u64,
+    pub tipo_mime: String,
+}
+
+/// Dónde viven los ARCHIVOS (hoy S3 + CloudFront). El archivo nunca
+/// pasa por la API: aquí solo se firman URL y se consulta el resultado.
+#[async_trait]
+pub trait AlmacenArchivos: Send + Sync {
+    async fn url_subida(&self, clave: &ClaveObjeto, tipo_mime: &str, tamano: u64, vida_seg: u64) -> Resultado<String>;
+    async fn iniciar_partes(&self, clave: &ClaveObjeto, tipo_mime: &str) -> Resultado<String>;
+    async fn urls_partes(&self, clave: &ClaveObjeto, upload_id: &str, numeros: &[u32], vida_seg: u64) -> Resultado<Vec<(u32, String)>>;
+    async fn completar_partes(&self, clave: &ClaveObjeto, upload_id: &str, partes: &[ParteSubida]) -> Resultado<()>;
+    async fn abortar_partes(&self, clave: &ClaveObjeto, upload_id: &str) -> Resultado<()>;
+    async fn info(&self, clave: &ClaveObjeto) -> Resultado<Option<InfoObjeto>>;
+    async fn url_descarga(&self, clave: &ClaveObjeto, vida_seg: u64) -> Resultado<String>;
+    async fn eliminar(&self, clave: &ClaveObjeto) -> Resultado<()>;
 }
 
 /// Avisos (correo, WhatsApp, cola...). Hoy hay un adaptador que solo

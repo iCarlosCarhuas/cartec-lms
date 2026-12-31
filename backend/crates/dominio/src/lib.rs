@@ -12,6 +12,7 @@ pub mod gestion;
 pub mod identidad;
 pub mod ids;
 pub mod institucion;
+pub mod materiales;
 pub mod reportes;
 
 pub use errores::{ErrorDominio, ReglaIncumplida, Resultado};

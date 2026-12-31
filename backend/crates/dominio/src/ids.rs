@@ -31,15 +31,4 @@ macro_rules! id {
     )*};
 }
 
-id!(
-    TenantId,
-    CategoriaId,
-    CursoId,
-    ModuloId,
-    LeccionId,
-    InscripcionId,
-    EvaluacionId,
-    PreguntaId,
-    OpcionId,
-    IntentoId,
-);
+id!(TenantId, CategoriaId, CursoId, ModuloId, LeccionId, InscripcionId, EvaluacionId, PreguntaId, OpcionId, IntentoId, MaterialId,);

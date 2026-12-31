@@ -70,11 +70,8 @@ impl ClienteAmplify {
     }
 
     pub(crate) fn peticion(&self, metodo: Method, ruta: &str, ctx: &Contexto) -> RequestBuilder {
-        let mut rb = self
-            .http
-            .request(metodo, self.url(ruta))
-            .header("apikey", &self.cfg.clave_publica)
-            .header(header::ACCEPT, "application/json");
+        let mut rb =
+            self.http.request(metodo, self.url(ruta)).header("apikey", &self.cfg.clave_publica).header(header::ACCEPT, "application/json");
         if let Some(t) = &ctx.acceso {
             rb = rb.bearer_auth(t.revelar());
         }
@@ -115,11 +112,8 @@ impl ClienteAmplify {
         consulta: &[(&str, String)],
         cuerpo: Value,
     ) -> Resultado<Vec<T>> {
-        let rb = self
-            .peticion(metodo, &format!("rest/{tabla}"), ctx)
-            .query(consulta)
-            .header("Prefer", "return=representation")
-            .json(&cuerpo);
+        let rb =
+            self.peticion(metodo, &format!("rest/{tabla}"), ctx).query(consulta).header("Prefer", "return=representation").json(&cuerpo);
         self.ejecutar(rb, ctx).await
     }
 
@@ -127,10 +121,7 @@ impl ClienteAmplify {
     /// fila, PostgREST borra 0 filas sin error: por eso devolvemos lo
     /// borrado y el repositorio decide si eso es "no encontrado".
     pub(crate) async fn borrar<T: DeserializeOwned>(&self, ctx: &Contexto, tabla: &str, consulta: &[(&str, String)]) -> Resultado<Vec<T>> {
-        let rb = self
-            .peticion(Method::DELETE, &format!("rest/{tabla}"), ctx)
-            .query(consulta)
-            .header("Prefer", "return=representation");
+        let rb = self.peticion(Method::DELETE, &format!("rest/{tabla}"), ctx).query(consulta).header("Prefer", "return=representation");
         self.ejecutar(rb, ctx).await
     }
 }

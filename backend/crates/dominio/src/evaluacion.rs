@@ -49,11 +49,8 @@ impl RespuestasEnviadas {
         if evaluacion.preguntas.is_empty() {
             return Err(ErrorDominio::Regla(crate::ReglaIncumplida::EvaluacionVacia));
         }
-        let opciones_por_pregunta: HashMap<PreguntaId, HashSet<OpcionId>> = evaluacion
-            .preguntas
-            .iter()
-            .map(|p| (p.id, p.opciones.iter().map(|o| o.id).collect()))
-            .collect();
+        let opciones_por_pregunta: HashMap<PreguntaId, HashSet<OpcionId>> =
+            evaluacion.preguntas.iter().map(|p| (p.id, p.opciones.iter().map(|o| o.id).collect())).collect();
 
         let mut vistas = HashSet::new();
         let mut limpias = Vec::with_capacity(crudas.len());
@@ -105,9 +102,7 @@ mod tests {
             id: PreguntaId(Uuid::from_u128(n as u128)),
             enunciado: format!("P{n}"),
             puntaje: 1.0,
-            opciones: (0..3)
-                .map(|o| OpcionParaRendir { id: OpcionId(Uuid::from_u128((n * 10 + o) as u128)), texto: "x".into() })
-                .collect(),
+            opciones: (0..3).map(|o| OpcionParaRendir { id: OpcionId(Uuid::from_u128((n * 10 + o) as u128)), texto: "x".into() }).collect(),
         };
         EvaluacionParaRendir {
             id: EvaluacionId(Uuid::from_u128(999)),

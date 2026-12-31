@@ -5,7 +5,7 @@
 #   api                -> ADAPTADOR de entrada: HTTP con axum, corre local o en AWS Lambda
 [workspace]
 resolver = "2"
-members = ["crates/dominio", "crates/aplicacion", "crates/adaptador-amplify", "crates/api"]
+members = ["crates/dominio", "crates/aplicacion", "crates/adaptador-amplify", "crates/adaptador-s3", "crates/api"]
 
 [workspace.package]
 edition = "2021"
@@ -16,6 +16,7 @@ license = "UNLICENSED"
 dominio = { path = "crates/dominio" }
 aplicacion = { path = "crates/aplicacion" }
 adaptador-amplify = { path = "crates/adaptador-amplify" }
+adaptador-s3 = { path = "crates/adaptador-s3" }
 async-trait = "0.1"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }

@@ -57,10 +57,7 @@ impl Contrasena {
     pub fn parse(texto: &str) -> Resultado<Self> {
         let n = texto.chars().count();
         if n < Self::MIN {
-            return Err(ErrorDominio::validacion(format!(
-                "la contraseña debe tener al menos {} caracteres",
-                Self::MIN
-            )));
+            return Err(ErrorDominio::validacion(format!("la contraseña debe tener al menos {} caracteres", Self::MIN)));
         }
         if n > Self::MAX {
             return Err(ErrorDominio::validacion("la contraseña es demasiado larga"));

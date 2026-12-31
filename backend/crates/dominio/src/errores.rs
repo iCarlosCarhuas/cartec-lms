@@ -16,6 +16,10 @@ pub enum ReglaIncumplida {
     CursoSinLecciones,
     UltimoAdmin,
     FinalExiste,
+    ArchivoNoPermitido,
+    ArchivoDemasiadoGrande,
+    CuotaExcedida,
+    SubidaIncompleta,
 }
 
 impl ReglaIncumplida {
@@ -29,6 +33,10 @@ impl ReglaIncumplida {
             Self::CursoSinLecciones => "CURSO_SIN_LECCIONES",
             Self::UltimoAdmin => "ULTIMO_ADMIN",
             Self::FinalExiste => "FINAL_EXISTE",
+            Self::ArchivoNoPermitido => "ARCHIVO_NO_PERMITIDO",
+            Self::ArchivoDemasiadoGrande => "ARCHIVO_DEMASIADO_GRANDE",
+            Self::CuotaExcedida => "CUOTA_EXCEDIDA",
+            Self::SubidaIncompleta => "SUBIDA_INCOMPLETA",
         }
     }
 
@@ -42,6 +50,10 @@ impl ReglaIncumplida {
             Self::CursoSinLecciones => "Un curso necesita al menos una lección para publicarse.",
             Self::UltimoAdmin => "La institución no puede quedarse sin administrador.",
             Self::FinalExiste => "Este curso ya tiene una evaluación final.",
+            Self::ArchivoNoPermitido => "Ese tipo de archivo no está permitido. Usa PDF, Word, PowerPoint, Excel, imágenes o video MP4.",
+            Self::ArchivoDemasiadoGrande => "El archivo pesa más de lo permitido para su tipo.",
+            Self::CuotaExcedida => "La academia llegó a su límite de almacenamiento. Borra materiales viejos o pide más espacio.",
+            Self::SubidaIncompleta => "El archivo no llegó completo. Vuelve a subirlo.",
         }
     }
 
@@ -56,6 +68,10 @@ impl ReglaIncumplida {
             Self::CursoSinLecciones,
             Self::UltimoAdmin,
             Self::FinalExiste,
+            Self::ArchivoNoPermitido,
+            Self::ArchivoDemasiadoGrande,
+            Self::CuotaExcedida,
+            Self::SubidaIncompleta,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

@@ -2,6 +2,7 @@
 //!   1. leer la petición (JSON, ruta, token),
 //!   2. llamar a UN caso de uso,
 //!   3. convertir el resultado en JSON.
+//!
 //! Ninguna regla de negocio vive aquí.
 
 use std::str::FromStr;
@@ -71,6 +72,13 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/lecciones/{leccion}/contenido", get(contenido))
         .route("/v1/lecciones/{leccion}/completar", post(completar))
         .route("/v1/mi-aprendizaje", get(mi_aprendizaje))
+        // Materiales: la API solo firma URL; el archivo va directo a S3.
+        .route("/v1/cursos/{curso}/materiales", get(materiales).post(preparar_subida))
+        .route("/v1/materiales/{material}", delete(eliminar_material))
+        .route("/v1/materiales/{material}/partes", post(urls_partes))
+        .route("/v1/materiales/{material}/completar", post(completar_subida))
+        .route("/v1/materiales/{material}/cancelar", post(cancelar_subida))
+        .route("/v1/materiales/{material}/enlace", get(enlace_material))
         // Evaluaciones y certificados
         .route("/v1/evaluaciones/{evaluacion}", get(evaluacion))
         .route("/v1/evaluaciones/{evaluacion}/intentos", post(rendir))
@@ -126,7 +134,12 @@ async fn estadisticas(State(lms): Estado, Path(slug): Path<String>) -> Respuesta
     Ok(Json(lms.estadisticas(&slug).await?.into()))
 }
 
-async fn catalogo(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>, Query(b): Query<BusquedaIn>) -> RespuestaApi<Json<CatalogoOut>> {
+async fn catalogo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Query(b): Query<BusquedaIn>,
+) -> RespuestaApi<Json<CatalogoOut>> {
     let (inst, cursos) = lms.catalogo(&ctx, &slug, b.q.as_deref()).await?;
     Ok(Json(CatalogoOut { institucion: (&inst).into(), cursos: cursos.iter().map(Into::into).collect() }))
 }
@@ -260,8 +273,67 @@ async fn asignar_rol(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn quitar_rol(State(lms): Estado, Ctx(ctx): Ctx, Path((slug, usuario, rol)): Path<(String, String, String)>) -> RespuestaApi<StatusCode> {
+async fn quitar_rol(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path((slug, usuario, rol)): Path<(String, String, String)>,
+) -> RespuestaApi<StatusCode> {
     lms.quitar_rol(&ctx, &slug, &usuario, &rol).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn materiales(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<Vec<MaterialOut>>> {
+    Ok(Json(lms.materiales_curso(&ctx, id(&curso)?).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn preparar_subida(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<NuevoMaterialIn>,
+) -> RespuestaApi<(StatusCode, Json<PlanOut>)> {
+    let leccion = b.leccion_id.map(dominio::ids::LeccionId);
+    let (mid, plan) = lms.preparar_subida(&ctx, id(&curso)?, leccion, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes).await?;
+    Ok((StatusCode::CREATED, Json(PlanOut::de(mid.0, plan))))
+}
+
+async fn urls_partes(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(material): Path<String>,
+    Json(b): Json<PartesIn>,
+) -> RespuestaApi<Json<Vec<UrlParteOut>>> {
+    let urls = lms.urls_de_partes(&ctx, id(&material)?, &b.upload_id, &b.numeros).await?;
+    Ok(Json(urls.into_iter().map(|(numero, url)| UrlParteOut { numero, url }).collect()))
+}
+
+async fn completar_subida(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(material): Path<String>,
+    Json(b): Json<CompletarIn>,
+) -> RespuestaApi<Json<EstadoOut>> {
+    let partes = b.partes.iter().map(|p| dominio::materiales::ParteSubida::parse(p.numero, &p.etag)).collect::<Result<Vec<_>, _>>()?;
+    let estado = lms.completar_subida(&ctx, id(&material)?, b.upload_id.as_deref(), partes).await?;
+    Ok(Json(EstadoOut { estado: estado.como_texto() }))
+}
+
+async fn cancelar_subida(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(material): Path<String>,
+    Json(b): Json<CancelarIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.cancelar_subida(&ctx, id(&material)?, b.upload_id.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn enlace_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Path<String>) -> RespuestaApi<Json<EnlaceOut>> {
+    Ok(Json(lms.enlace_material(&ctx, id(&material)?).await?.into()))
+}
+
+async fn eliminar_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_material(&ctx, id(&material)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
