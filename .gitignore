@@ -1,0 +1,13 @@
+# Amplify
+.amplify/
+.secrets/
+amplify.local.json
+# Rust
+backend/target/
+# SAM
+functions/.aws-sam/
+samconfig.toml
+# Varios
+.env
+*.log
+.DS_Store

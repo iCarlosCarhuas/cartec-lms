@@ -1,0 +1,12 @@
+//! Capa de aplicación: casos de uso y PUERTOS.
+//!
+//! Un puerto es un trait que dice "necesito poder hacer esto" sin decir
+//! cómo. El adaptador de Amplify los implementa hoy; mañana podría ser un
+//! Postgres propio, Supabase o una base en memoria para pruebas, y estos
+//! casos de uso no cambiarían ni una línea.
+
+pub mod casos_de_uso;
+pub mod puertos;
+
+pub use casos_de_uso::{DetalleCurso, Lms};
+pub use puertos::Contexto;

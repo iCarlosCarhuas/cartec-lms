@@ -1,0 +1,31 @@
+[package]
+name = "api"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# Adaptador de ENTRADA: HTTP. El mismo binario corre:
+#   * local:  cargo run -p api          (servidor en http://localhost:8080)
+#   * Lambda: cargo lambda build ...    (detrás de una Function URL)
+[[bin]]
+name = "api"
+path = "src/main.rs"
+
+[dependencies]
+dominio.workspace = true
+aplicacion.workspace = true
+adaptador-amplify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors", "limit", "set-header", "trace"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+lambda_http = "0.14"
+
+[dev-dependencies]
+async-trait.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

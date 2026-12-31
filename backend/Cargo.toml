@@ -1,0 +1,32 @@
+# Backend del LMS de Academia CARTEC: arquitectura hexagonal en 4 crates.
+#   dominio            -> reglas y tipos del negocio (no sabe de HTTP ni de bases de datos)
+#   aplicacion         -> casos de uso + PUERTOS (traits que el dominio necesita)
+#   adaptador-amplify  -> ADAPTADOR: implementa los puertos con Amplify (Auth + Data API)
+#   api                -> ADAPTADOR de entrada: HTTP con axum, corre local o en AWS Lambda
+[workspace]
+resolver = "2"
+members = ["crates/dominio", "crates/aplicacion", "crates/adaptador-amplify", "crates/api"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+dominio = { path = "crates/dominio" }
+aplicacion = { path = "crates/aplicacion" }
+adaptador-amplify = { path = "crates/adaptador-amplify" }
+async-trait = "0.1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tracing = "0.1"
+
+[profile.release]
+opt-level = "z"     # binario pequeño = arranque en frío más rápido en Lambda
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

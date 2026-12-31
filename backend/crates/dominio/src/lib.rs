@@ -1,0 +1,16 @@
+//! Dominio del LMS: las reglas del negocio, sin saber nada de HTTP,
+//! Amplify ni PostgreSQL. Todo lo que entra al sistema se convierte
+//! primero en un "tipo con significado" (value object) que solo se puede
+//! construir si es válido. Así un `Email` inválido no puede existir.
+
+pub mod aprendizaje;
+pub mod catalogo;
+pub mod certificado;
+pub mod errores;
+pub mod evaluacion;
+pub mod identidad;
+pub mod ids;
+pub mod institucion;
+pub mod reportes;
+
+pub use errores::{ErrorDominio, ReglaIncumplida, Resultado};

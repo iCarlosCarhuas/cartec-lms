@@ -1,0 +1,184 @@
+//! Rutas HTTP. Cada handler hace solo tres cosas:
+//!   1. leer la petición (JSON, ruta, token),
+//!   2. llamar a UN caso de uso,
+//!   3. convertir el resultado en JSON.
+//! Ninguna regla de negocio vive aquí.
+
+use std::str::FromStr;
+
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::trace::TraceLayer;
+
+use aplicacion::Lms;
+use dominio::ErrorDominio;
+
+use crate::dto::*;
+use crate::error::RespuestaApi;
+use crate::sesion::Ctx;
+
+type Estado = State<Lms>;
+
+/// Convierte el texto de la ruta en un id con tipo (400 si no es UUID).
+fn id<T: FromStr<Err = ErrorDominio>>(texto: &str) -> Result<T, ErrorDominio> {
+    texto.parse()
+}
+
+/// Orígenes permitidos para CORS al correr LOCAL (p. ej. Flutter en
+/// localhost). En Lambda el CORS lo pone la Function URL, así que esta
+/// variable va vacía y no se duplican cabeceras.
+pub fn origenes_cors_desde_entorno() -> Vec<HeaderValue> {
+    std::env::var("CORS_ORIGENES")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|o| o.starts_with("http://") || o.starts_with("https://"))
+        .filter_map(|o| HeaderValue::from_str(o).ok())
+        .collect()
+}
+
+pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
+    let api = Router::new()
+        .route("/salud", get(|| async { Json(serde_json::json!({ "ok": true })) }))
+        // Identidad
+        .route("/v1/auth/registro", post(registro))
+        .route("/v1/auth/ingreso", post(ingreso))
+        .route("/v1/auth/renovar", post(renovar))
+        .route("/v1/auth/salir", post(salir))
+        // Institución
+        .route("/v1/instituciones/{slug}/estadisticas", get(estadisticas))
+        .route("/v1/instituciones/{slug}/cursos", get(catalogo).post(crear_curso))
+        .route("/v1/instituciones/{slug}/cursos/{curso}/inscripcion", post(inscribirme))
+        .route("/v1/instituciones/{slug}/reporte", get(reporte))
+        // Cursos y lecciones
+        .route("/v1/cursos/{curso}", get(detalle_curso))
+        .route("/v1/cursos/{curso}/publicar", post(publicar_curso))
+        .route("/v1/lecciones/{leccion}/contenido", get(contenido))
+        .route("/v1/lecciones/{leccion}/completar", post(completar))
+        .route("/v1/mi-aprendizaje", get(mi_aprendizaje))
+        // Evaluaciones y certificados
+        .route("/v1/evaluaciones/{evaluacion}", get(evaluacion))
+        .route("/v1/evaluaciones/{evaluacion}/intentos", post(rendir))
+        .route("/v1/certificados/{codigo}", get(verificar))
+        .with_state(lms)
+        // Seguridad básica (OWASP A05)
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
+        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
+        .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("content-security-policy"),
+            HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
+        ))
+        .layer(TraceLayer::new_for_http());
+
+    if origenes_cors.is_empty() {
+        api
+    } else {
+        api.layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(origenes_cors))
+                .allow_methods([Method::GET, Method::POST])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+        )
+    }
+}
+
+// ---------------------------- Identidad -------------------------------
+
+async fn registro(State(lms): Estado, Json(b): Json<RegistroIn>) -> RespuestaApi<(StatusCode, Json<SesionOut>)> {
+    let s = lms.registrar(&b.institucion, &b.email, &b.contrasena, &b.nombre).await?;
+    Ok((StatusCode::CREATED, Json(s.into())))
+}
+
+async fn ingreso(State(lms): Estado, Json(b): Json<IngresoIn>) -> RespuestaApi<Json<SesionOut>> {
+    Ok(Json(lms.ingresar(&b.email, &b.contrasena).await?.into()))
+}
+
+async fn renovar(State(lms): Estado, Json(b): Json<SesionIn>) -> RespuestaApi<Json<AccesoOut>> {
+    let t = lms.renovar(&b.sesion).await?;
+    Ok(Json(AccesoOut { acceso: t.revelar().into(), acceso_expira_en_seg: 14 * 60 }))
+}
+
+async fn salir(State(lms): Estado, Json(b): Json<SesionIn>) -> RespuestaApi<StatusCode> {
+    lms.salir(&b.sesion).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------- Institución -----------------------------
+
+async fn estadisticas(State(lms): Estado, Path(slug): Path<String>) -> RespuestaApi<Json<EstadisticasOut>> {
+    Ok(Json(lms.estadisticas(&slug).await?.into()))
+}
+
+async fn catalogo(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>, Query(b): Query<BusquedaIn>) -> RespuestaApi<Json<CatalogoOut>> {
+    let (inst, cursos) = lms.catalogo(&ctx, &slug, b.q.as_deref()).await?;
+    Ok(Json(CatalogoOut { institucion: (&inst).into(), cursos: cursos.iter().map(Into::into).collect() }))
+}
+
+async fn crear_curso(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Json(b): Json<NuevoCursoIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let id = lms.crear_curso(&ctx, &slug, &b.titulo, &b.descripcion, b.categoria_id).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: id.0 })))
+}
+
+async fn inscribirme(State(lms): Estado, Ctx(ctx): Ctx, Path((slug, curso)): Path<(String, String)>) -> RespuestaApi<Json<IdOut>> {
+    let i = lms.inscribirme(&ctx, &slug, id(&curso)?).await?;
+    Ok(Json(IdOut { id: i.0 }))
+}
+
+async fn reporte(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<Vec<FilaReporteOut>>> {
+    Ok(Json(lms.reporte(&ctx, &slug).await?.into_iter().map(Into::into).collect()))
+}
+
+// ---------------------------- Cursos ----------------------------------
+
+async fn detalle_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<DetalleOut>> {
+    Ok(Json(lms.detalle_curso(&ctx, id(&curso)?).await?.into()))
+}
+
+async fn publicar_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.publicar_curso(&ctx, id(&curso)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn contenido(State(lms): Estado, Ctx(ctx): Ctx, Path(leccion): Path<String>) -> RespuestaApi<Json<ContenidoOut>> {
+    Ok(Json(lms.contenido_leccion(&ctx, id(&leccion)?).await?.into()))
+}
+
+async fn completar(State(lms): Estado, Ctx(ctx): Ctx, Path(leccion): Path<String>) -> RespuestaApi<Json<CompletadaOut>> {
+    Ok(Json(CompletadaOut { nueva: lms.completar_leccion(&ctx, id(&leccion)?).await? }))
+}
+
+async fn mi_aprendizaje(State(lms): Estado, Ctx(ctx): Ctx) -> RespuestaApi<Json<Vec<MiCursoOut>>> {
+    Ok(Json(lms.mi_aprendizaje(&ctx).await?.into_iter().map(Into::into).collect()))
+}
+
+// ---------------------------- Evaluaciones ----------------------------
+
+async fn evaluacion(State(lms): Estado, Ctx(ctx): Ctx, Path(ev): Path<String>) -> RespuestaApi<Json<EvaluacionOut>> {
+    Ok(Json(lms.evaluacion(&ctx, id(&ev)?).await?.into()))
+}
+
+async fn rendir(State(lms): Estado, Ctx(ctx): Ctx, Path(ev): Path<String>, Json(b): Json<IntentoIn>) -> RespuestaApi<Json<ResultadoOut>> {
+    if b.respuestas.len() > 500 {
+        return Err(ErrorDominio::validacion("demasiadas respuestas").into());
+    }
+    let crudas = b.respuestas.into_iter().map(|r| (r.pregunta_id, r.opciones)).collect();
+    Ok(Json(lms.rendir(&ctx, id(&ev)?, crudas).await?.into()))
+}
+
+async fn verificar(State(lms): Estado, Path(codigo): Path<String>) -> RespuestaApi<Json<CertificadoOut>> {
+    Ok(Json(lms.verificar_certificado(&codigo).await?.into()))
+}
+
+#[cfg(test)]
+mod tests;

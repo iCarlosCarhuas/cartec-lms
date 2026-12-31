@@ -1,0 +1,384 @@
+//! Formas JSON de la API (lo que ve la app Flutter). Separadas del
+//! dominio a propósito: podemos cambiar el JSON sin tocar las reglas, y
+//! nunca exponemos por accidente un campo interno.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use aplicacion::DetalleCurso;
+use dominio::aprendizaje::{ContenidoLeccion, CursoEnProgreso};
+use dominio::catalogo::ResumenCurso;
+use dominio::certificado::CertificadoVerificado;
+use dominio::evaluacion::{EvaluacionParaRendir, ResultadoIntento};
+use dominio::identidad::Sesion;
+use dominio::institucion::Institucion;
+use dominio::reportes::{EstadisticasPublicas, FilaReporte};
+
+// ------------------------------- Entradas -----------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegistroIn {
+    pub institucion: String,
+    pub email: String,
+    pub contrasena: String,
+    pub nombre: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IngresoIn {
+    pub email: String,
+    pub contrasena: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SesionIn {
+    pub sesion: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NuevoCursoIn {
+    pub titulo: String,
+    #[serde(default)]
+    pub descripcion: String,
+    pub categoria_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RespuestaIn {
+    pub pregunta_id: Uuid,
+    pub opciones: Vec<Uuid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntentoIn {
+    pub respuestas: Vec<RespuestaIn>,
+}
+
+#[derive(Deserialize)]
+pub struct BusquedaIn {
+    pub q: Option<String>,
+}
+
+// ------------------------------- Salidas ------------------------------
+
+#[derive(Serialize)]
+pub struct SesionOut {
+    pub sesion: String,
+    pub acceso: String,
+    pub acceso_expira_en_seg: u32,
+}
+
+impl From<Sesion> for SesionOut {
+    fn from(s: Sesion) -> Self {
+        Self { sesion: s.sesion.revelar().into(), acceso: s.acceso.revelar().into(), acceso_expira_en_seg: s.acceso_expira_en_seg }
+    }
+}
+
+#[derive(Serialize)]
+pub struct AccesoOut {
+    pub acceso: String,
+    pub acceso_expira_en_seg: u32,
+}
+
+#[derive(Serialize)]
+pub struct InstitucionOut {
+    pub id: Uuid,
+    pub slug: String,
+    pub nombre: String,
+    pub registro_abierto: bool,
+}
+
+impl From<&Institucion> for InstitucionOut {
+    fn from(i: &Institucion) -> Self {
+        Self { id: i.id.0, slug: i.slug.as_str().into(), nombre: i.nombre.clone(), registro_abierto: i.registro_abierto }
+    }
+}
+
+#[derive(Serialize)]
+pub struct CursoOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub descripcion: String,
+    pub categoria: Option<String>,
+    pub estado: &'static str,
+}
+
+impl From<&ResumenCurso> for CursoOut {
+    fn from(c: &ResumenCurso) -> Self {
+        Self { id: c.id.0, titulo: c.titulo.clone(), descripcion: c.descripcion.clone(), categoria: c.categoria.clone(), estado: c.estado.como_texto() }
+    }
+}
+
+#[derive(Serialize)]
+pub struct CatalogoOut {
+    pub institucion: InstitucionOut,
+    pub cursos: Vec<CursoOut>,
+}
+
+#[derive(Serialize)]
+pub struct LeccionOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub tipo: &'static str,
+    pub duracion_min: Option<u16>,
+    pub completada: bool,
+}
+
+#[derive(Serialize)]
+pub struct ModuloOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub lecciones: Vec<LeccionOut>,
+}
+
+#[derive(Serialize)]
+pub struct AvanceOut {
+    pub completadas: u32,
+    pub total: u32,
+    pub porcentaje: f64,
+}
+
+#[derive(Serialize)]
+pub struct EvaluacionResumenOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub es_final: bool,
+    pub modulo_id: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct DetalleOut {
+    pub curso: CursoOut,
+    pub modulos: Vec<ModuloOut>,
+    pub total_lecciones: u32,
+    pub duracion_total_min: u32,
+    pub inscrito: bool,
+    pub avance: Option<AvanceOut>,
+    pub evaluaciones: Vec<EvaluacionResumenOut>,
+}
+
+impl From<DetalleCurso> for DetalleOut {
+    fn from(d: DetalleCurso) -> Self {
+        let hechas: std::collections::HashSet<_> = d.personal.lecciones_completadas.iter().copied().collect();
+        Self {
+            curso: (&d.estructura.curso).into(),
+            total_lecciones: d.estructura.total_lecciones(),
+            duracion_total_min: d.estructura.duracion_total_min(),
+            modulos: d
+                .estructura
+                .modulos
+                .iter()
+                .map(|m| ModuloOut {
+                    id: m.id.0,
+                    titulo: m.titulo.clone(),
+                    lecciones: m
+                        .lecciones
+                        .iter()
+                        .map(|l| LeccionOut {
+                            id: l.id.0,
+                            titulo: l.titulo.clone(),
+                            tipo: l.tipo.como_texto(),
+                            duracion_min: l.duracion_min,
+                            completada: hechas.contains(&l.id),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            inscrito: d.personal.inscrito,
+            avance: d.avance.map(|a| AvanceOut { completadas: a.completadas, total: a.total, porcentaje: a.porcentaje() }),
+            evaluaciones: d
+                .personal
+                .evaluaciones
+                .into_iter()
+                .map(|e| EvaluacionResumenOut { id: e.id.0, titulo: e.titulo, es_final: e.es_final, modulo_id: e.modulo_id.map(|m| m.0) })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ContenidoOut {
+    pub cuerpo: String,
+    pub url_video: Option<String>,
+    /// La clave del archivo NO se expone; cuando exista el adaptador de
+    /// almacenamiento, aquí irá una URL firmada que caduca.
+    pub tiene_archivo: bool,
+}
+
+impl From<ContenidoLeccion> for ContenidoOut {
+    fn from(c: ContenidoLeccion) -> Self {
+        Self { cuerpo: c.cuerpo, url_video: c.url_video, tiene_archivo: c.recurso_clave.is_some() }
+    }
+}
+
+#[derive(Serialize)]
+pub struct SiguienteOut {
+    pub id: Uuid,
+    pub titulo: String,
+}
+
+#[derive(Serialize)]
+pub struct MiCursoOut {
+    pub inscripcion_id: Uuid,
+    pub curso_id: Uuid,
+    pub titulo: String,
+    pub avance: AvanceOut,
+    pub siguiente: Option<SiguienteOut>,
+    pub ultima_actividad: Option<String>,
+}
+
+impl From<CursoEnProgreso> for MiCursoOut {
+    fn from(c: CursoEnProgreso) -> Self {
+        Self {
+            inscripcion_id: c.inscripcion_id.0,
+            curso_id: c.curso_id.0,
+            titulo: c.titulo,
+            avance: AvanceOut { completadas: c.avance.completadas, total: c.avance.total, porcentaje: c.avance.porcentaje() },
+            siguiente: c.siguiente.map(|s| SiguienteOut { id: s.id.0, titulo: s.titulo }),
+            ultima_actividad: c.ultima_actividad,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct OpcionOut {
+    pub id: Uuid,
+    pub texto: String,
+}
+
+#[derive(Serialize)]
+pub struct PreguntaOut {
+    pub id: Uuid,
+    pub enunciado: String,
+    pub puntaje: f64,
+    pub opciones: Vec<OpcionOut>,
+}
+
+#[derive(Serialize)]
+pub struct EvaluacionOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub nota_aprobacion: f64,
+    pub max_intentos: u16,
+    pub es_final: bool,
+    pub preguntas: Vec<PreguntaOut>,
+}
+
+impl From<EvaluacionParaRendir> for EvaluacionOut {
+    fn from(e: EvaluacionParaRendir) -> Self {
+        Self {
+            id: e.id.0,
+            titulo: e.titulo,
+            nota_aprobacion: e.nota_aprobacion,
+            max_intentos: e.max_intentos,
+            es_final: e.es_final,
+            preguntas: e
+                .preguntas
+                .into_iter()
+                .map(|p| PreguntaOut {
+                    id: p.id.0,
+                    enunciado: p.enunciado,
+                    puntaje: p.puntaje,
+                    opciones: p.opciones.into_iter().map(|o| OpcionOut { id: o.id.0, texto: o.texto }).collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ResultadoOut {
+    pub numero: u16,
+    pub nota: f64,
+    pub aprobado: bool,
+    pub nota_aprobacion: f64,
+    pub intentos_restantes: u16,
+    pub certificado: Option<String>,
+}
+
+impl From<ResultadoIntento> for ResultadoOut {
+    fn from(r: ResultadoIntento) -> Self {
+        Self {
+            numero: r.numero,
+            nota: r.nota,
+            aprobado: r.aprobado,
+            nota_aprobacion: r.nota_aprobacion,
+            intentos_restantes: r.intentos_restantes,
+            certificado: r.certificado.map(|c| c.as_str().to_owned()),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct CertificadoOut {
+    pub codigo: String,
+    pub institucion: String,
+    pub curso: String,
+    pub alumno: String,
+    pub emitido_en: String,
+}
+
+impl From<CertificadoVerificado> for CertificadoOut {
+    fn from(c: CertificadoVerificado) -> Self {
+        Self { codigo: c.codigo.as_str().into(), institucion: c.institucion, curso: c.curso, alumno: c.alumno, emitido_en: c.emitido_en }
+    }
+}
+
+#[derive(Serialize)]
+pub struct EstadisticasOut {
+    pub cursos_activos: u64,
+    pub alumnos: u64,
+    pub certificados: u64,
+    pub tasa_aprobacion: f64,
+}
+
+impl From<EstadisticasPublicas> for EstadisticasOut {
+    fn from(e: EstadisticasPublicas) -> Self {
+        Self { cursos_activos: e.cursos_activos, alumnos: e.alumnos, certificados: e.certificados, tasa_aprobacion: e.tasa_aprobacion }
+    }
+}
+
+#[derive(Serialize)]
+pub struct FilaReporteOut {
+    pub curso_id: Uuid,
+    pub titulo: String,
+    pub estado: String,
+    pub inscritos: u64,
+    pub certificados: u64,
+    pub avance_promedio: f64,
+    pub intentos: u64,
+    pub nota_promedio: f64,
+    pub tasa_aprobacion: f64,
+}
+
+impl From<FilaReporte> for FilaReporteOut {
+    fn from(f: FilaReporte) -> Self {
+        Self {
+            curso_id: f.curso_id.0,
+            titulo: f.titulo,
+            estado: f.estado,
+            inscritos: f.inscritos,
+            certificados: f.certificados,
+            avance_promedio: f.avance_promedio,
+            intentos: f.intentos,
+            nota_promedio: f.nota_promedio,
+            tasa_aprobacion: f.tasa_aprobacion,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct IdOut {
+    pub id: Uuid,
+}
+
+#[derive(Serialize)]
+pub struct CompletadaOut {
+    pub nueva: bool,
+}

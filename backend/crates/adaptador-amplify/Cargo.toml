@@ -1,0 +1,24 @@
+[package]
+name = "adaptador-amplify"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# Adaptador de salida: implementa los puertos hablando con el backend de
+# Amplify por HTTPS (Auth + Data API compatible con PostgREST).
+[dependencies]
+dominio.workspace = true
+aplicacion.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+# Sin cookie store a propósito: un Lambda atiende a muchas personas y un
+# "frasco de cookies" compartido mezclaría sesiones entre usuarios.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+url = "2"
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock = "0.6"

@@ -1,0 +1,33 @@
+// Configuración de Amplify para el LMS de Academia CARTEC.
+// - La web es Flutter compilada en TU computadora (Amplify no trae Flutter
+//   en su build), y se sube ya lista con:  aws amplifygen3 deploy --prebuilt app/build/web
+// - El backend (Postgres + Auth + Data API) lo crea Amplify al primer deploy
+//   y aplica las migraciones de migrations/ en orden.
+// OJO: no uses comas al final de la última línea de un bloque (local run las rechaza).
+{
+  "name": "cartec-lms",
+  "deploy": {
+    "output_directory": "app/build/web"
+  },
+  // Flutter maneja sus rutas en el navegador: toda ruta desconocida sirve index.html
+  "spa_fallback": "/index.html",
+  "backend": {
+    "auth": {
+      "appName": "CARTEC Aula Virtual",
+      "emailAndPassword": { "enabled": true, "minPasswordLength": 10 },
+      // Solo para desarrollo local (flutter run -d chrome --web-port 8081)
+      "trustedOrigins": ["http://localhost:8081"]
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "CARTEC Aula Virtual",
+          "emailAndPassword": { "enabled": true, "minPasswordLength": 10 }
+        }
+      }
+    }
+  }
+}

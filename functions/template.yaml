@@ -1,0 +1,63 @@
+# Función Lambda con la API en Rust (una copia por entorno: preview y production).
+# Se compila antes con:   cd backend && cargo lambda build --release --arm64 --bin api
+# y queda en backend/target/lambda/api/bootstrap
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: API Rust del LMS de Academia CARTEC
+
+Parameters:
+  BackendUrl:
+    Type: String
+    Description: BackendUrl de "aws amplifygen3 backend info"
+  PublishableKey:
+    Type: String
+    Description: PublishableKey de "aws amplifygen3 backend info" (no es secreta)
+  AppOrigin:
+    Type: String
+    Description: Origen del sitio, p. ej. https://preview-xxxx--cartec-lms.amplify.app (sin / final)
+  Entorno:
+    Type: String
+    AllowedValues: [preview, production]
+
+Resources:
+  ApiLms:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub cartec-lms-api-${Entorno}
+      CodeUri: ../backend/target/lambda/api/
+      Handler: bootstrap
+      Runtime: provided.al2023        # Rust compila a un binario propio: runtime "custom"
+      Architectures: [arm64]          # Graviton: más barato por milisegundo
+      MemorySize: 256
+      Timeout: 30                     # el backend de Amplify puede tardar segundos en despertar
+      LoggingConfig:
+        LogGroup: !Ref LogsApi
+        LogFormat: JSON
+      Environment:
+        Variables:
+          AMPLIFY_BACKEND_URL: !Ref BackendUrl
+          AMPLIFY_BACKEND_PUBLISHABLE_KEY: !Ref PublishableKey
+          ORIGEN_APP: !Ref AppOrigin
+          RUST_LOG: info
+      # Mínimo privilegio (OWASP A01/A05): la API habla con el Data API
+      # COMO EL USUARIO (su token), así que NO necesita amplifygen3:Connect
+      # ni ningún permiso de acceso total. Solo escribe logs.
+      FunctionUrlConfig:
+        AuthType: NONE                # la autenticación la hace el token de cada usuario
+        Cors:
+          AllowOrigins: [!Ref AppOrigin]
+          AllowHeaders: [authorization, content-type]
+          AllowMethods: [GET, POST]
+          MaxAge: 600
+
+  LogsApi:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cartec-lms-api-${Entorno}
+      RetentionInDays: 30             # no guardar logs para siempre (costo y privacidad)
+
+Outputs:
+  FunctionUrl:
+    Value: !GetAtt ApiLmsUrl.FunctionUrl
+  FunctionName:
+    Value: !Ref ApiLms

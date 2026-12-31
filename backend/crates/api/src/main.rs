@@ -1,0 +1,50 @@
+//! Punto de entrada. Aquí se "enchufan" los adaptadores a los puertos
+//! (composition root): es el ÚNICO lugar que sabe que usamos Amplify.
+
+use std::sync::Arc;
+
+use adaptador_amplify::{ClienteAmplify, ConfigAmplify, NotificadorRegistro};
+use aplicacion::Lms;
+use tracing_subscriber::EnvFilter;
+
+mod dto;
+mod error;
+mod rutas;
+mod sesion;
+
+type Fallo = Box<dyn std::error::Error + Send + Sync>;
+
+#[tokio::main]
+async fn main() -> Result<(), Fallo> {
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with_current_span(false)
+        .init();
+
+    let cfg = ConfigAmplify::desde_entorno()?;
+    let amplify = Arc::new(ClienteAmplify::nuevo(cfg)?);
+    let lms = Lms {
+        identidad: amplify.clone(),
+        catalogo: amplify.clone(),
+        aprendizaje: amplify.clone(),
+        evaluaciones: amplify,
+        notificador: Arc::new(NotificadorRegistro),
+    };
+    let app = rutas::router(lms, rutas::origenes_cors_desde_entorno());
+
+    if std::env::var("AWS_LAMBDA_RUNTIME_API").is_ok() {
+        // En Lambda: la Function URL entrega cada petición HTTP al router.
+        lambda_http::run(app).await
+    } else {
+        let puerto: u16 = std::env::var("PUERTO").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
+        let escucha = tokio::net::TcpListener::bind(("127.0.0.1", puerto)).await?;
+        tracing::info!(puerto, "API local escuchando en http://127.0.0.1:{puerto}");
+        axum::serve(escucha, app)
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+            })
+            .await?;
+        Ok(())
+    }
+}

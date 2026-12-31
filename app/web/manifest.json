@@ -1,0 +1,12 @@
+{
+  "name": "CARTEC Aula Virtual",
+  "short_name": "CARTEC",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F1E1",
+  "theme_color": "#112641",
+  "description": "Cursos de Ciencia, Matemática y Física con certificado.",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "icons": [{ "src": "favicon.jpg", "sizes": "250x262", "type": "image/jpeg" }]
+}

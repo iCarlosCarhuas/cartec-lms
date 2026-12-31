@@ -1,0 +1,10 @@
+[package]
+name = "dominio"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# El dominio depende de lo mínimo: nada de HTTP, ni base de datos, ni serde.
+[dependencies]
+thiserror.workspace = true
+uuid.workspace = true
