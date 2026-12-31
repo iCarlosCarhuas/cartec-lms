@@ -11,23 +11,27 @@ push a main ─▶ GitHub Actions ─▶ pruebas (SQL + Rust + Flutter)
 
 **No uses "Continuar con GitHub" en la consola de Amplify.** Esa opción hace que Amplify compile en sus servidores, y allí no hay Flutter ni Rust. Aquí compila GitHub y Amplify recibe la web ya lista (`--prebuilt`), como recomienda la guía oficial.
 
-## Pasos que haces tú (una sola vez, ~15 minutos)
+## Pasos (una sola vez)
 
-Hazlos como **root** solo si tu usuario `cartec` no puede crear proveedores de identidad ni políticas. Región: **us-east-2 (Ohio)**. Los archivos JSON están en la carpeta `iam/` del repo.
+Región: **us-east-2 (Ohio)**. Los archivos JSON están en la carpeta `iam/` del repo.
 
-### 1. Conectar GitHub con AWS (proveedor OIDC)
+### 0. Crear el repo vacío (lo haces tú)
 
+En github.com → **New repository** → nombre `cartec-lms`, **Private**, sin README ni .gitignore (vacío). Luego en **Settings → GitHub Apps** (o en tu cuenta: Settings → Applications → Claude → Configure) dale acceso a `cartec-lms` a la app de Claude, para que pueda subir el código.
+
+### 1. Conectar GitHub con AWS (proveedor OIDC) — como root
+
+Tu usuario `cartec` no puede crear proveedores de identidad, así que esto va con root (con MFA).
 IAM → **Proveedores de identidad** → **Agregar proveedor**:
 - Tipo: **OpenID Connect**
 - URL del proveedor: `https://token.actions.githubusercontent.com`
 - Público (audience): `sts.amazonaws.com`
 
-### 2. Política "límite" para la Lambda
+### 2. Rol de la Lambda `cartec-lms-api-preview-lambda`
 
-IAM → **Políticas** → **Crear política** → pestaña JSON → pega `iam/2-limite-lambda.json`.
-- Nombre: `cartec-limite-lambda` (exacto: el workflow y la plantilla lo buscan por este nombre)
+IAM → **Roles** → **Crear rol** → **Política de confianza personalizada** → pega `iam/4-confianza-rol-lambda.json` → sin políticas administradas → nombre `cartec-lms-api-preview-lambda`. Luego **Crear política insertada** → pega `iam/5-permisos-rol-lambda.json` → nombre `solo-sus-logs`.
 
-Para qué sirve: GitHub puede crear el rol de la Lambda, pero solo con este límite puesto. Así, aunque alguien tomara control del workflow, no podría crearse un rol con más poder que "escribir logs".
+Para qué sirve: el rol de GitHub **no** puede crear roles; solo puede "pasar" este rol ya hecho a la Lambda. Así, aunque alguien tomara control del workflow, no podría fabricarse un rol con más poder. Este rol solo escribe logs.
 
 ### 3. Rol `cartec-github-deploy`
 
@@ -36,7 +40,7 @@ IAM → **Roles** → **Crear rol** → **Política de confianza personalizada**
 - Nombre: `cartec-github-deploy` → Crear.
 - Abre el rol → **Agregar permisos** → **Crear política insertada** → JSON → pega `iam/3-permisos-cartec-github-deploy.json` → nombre `desplegar-cartec-lms`.
 
-La confianza solo acepta `repo:iCarlosCarhuas/cartec-lms:ref:refs/heads/main`: otro repo, otra rama o un fork no pueden usar el rol.
+La confianza solo acepta `repo:iCarlosCarhuas/cartec-lms:ref:refs/heads/main`: otro repo, otra rama o un fork no pueden usar el rol. Los pasos 2 y 3 los puede hacer tu usuario `cartec`, porque los dos roles empiezan con `cartec-`.
 
 ### 4. Crear la app de Amplify (una vez)
 
@@ -75,7 +79,7 @@ Repo → **Actions** → *Pruebas y despliegue a preview* → **Run workflow** (
 |---|---|
 | Desplegar la app `cartec-lms` (web + migraciones) y leer su URL y clave pública | Crear o borrar apps, entornos o ramas de Amplify; leer datos de la base (`amplifygen3:Connect`) |
 | Crear/actualizar la pila `cartec-lms-api-*`, su Lambda, su grupo de logs y el bucket de SAM | Tocar cualquier otra Lambda, pila, bucket o grupo de logs |
-| Crear el rol `cartec-lms-api-*` **solo con el límite** `cartec-limite-lambda` | Quitar ese límite o pasar el rol a otro servicio que no sea Lambda |
+| Pasar el rol ya creado `cartec-lms-api-preview-lambda` a la Lambda | Crear, editar o borrar roles; pasar roles a otro servicio |
 
 La guía de AWS advierte que los permisos de despliegue de backend alcanzan a todos los backends de la cuenta. Si mañana tienes otros clientes, lo más seguro es una cuenta de AWS por entorno o por cliente.
 

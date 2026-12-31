@@ -7,6 +7,7 @@
 #   2. Lee la URL del backend y su clave pública -> aws amplifygen3 backend info
 #   3. Compila la API Rust para Lambda (arm64)   -> cargo lambda build
 #   4. Crea/actualiza la Lambda con su URL       -> sam deploy
+#      (ROL_LAMBDA_ARN=<arn> usa un rol ya creado en vez de crearlo)
 #   5. Recompila la web apuntando a la API y la vuelve a subir
 #
 # Uso:   bash scripts/desplegar.sh preview
@@ -97,7 +98,8 @@ echo "==> 4/5 Desplegando la Lambda"
 (cd functions && sam deploy --template-file template.yaml --stack-name "cartec-lms-api-$ENTORNO" \
    --region "$REGION" --resolve-s3 --capabilities CAPABILITY_NAMED_IAM \
    --no-confirm-changeset --no-fail-on-empty-changeset \
-   --parameter-overrides BackendUrl="$BACKEND_URL" PublishableKey="$CLAVE" AppOrigin="$ORIGEN" Entorno="$ENTORNO")
+   --parameter-overrides BackendUrl="$BACKEND_URL" PublishableKey="$CLAVE" AppOrigin="$ORIGEN" Entorno="$ENTORNO" \
+      RolLambdaArn="${ROL_LAMBDA_ARN:-}")
 API_URL="$(url_api_actual)"; API_URL="${API_URL%/}"
 
 if [ "$API_URL" != "$API_PREVIA" ]; then

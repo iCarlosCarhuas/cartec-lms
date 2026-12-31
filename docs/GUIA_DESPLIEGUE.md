@@ -10,7 +10,7 @@ Todo se corre en **tu computadora**, con **tus** credenciales. Nunca pegues clav
 |---|---------|--------|--------------|
 | 1 | App de Amplify `cartec-lms` | Hosting de la web Flutter (CDN + HTTPS) | `aws amplifygen3 create` |
 | 2 | Backend de Amplify (uno por entorno: `preview`, `production`) | PostgreSQL 17 serverless + Auth + Data API. Al desplegar aplica `migrations/` en orden | primer `aws amplifygen3 deploy` |
-| 3 | Pila CloudFormation `cartec-lms-api-<entorno>` | Lambda `cartec-lms-api-<entorno>` (Rust, arm64) + Function URL + rol `cartec-lms-api-<entorno>-lambda` solo con permiso de logs (y el límite `cartec-limite-lambda`) + grupo de logs (30 días) | `sam deploy` |
+| 3 | Pila CloudFormation `cartec-lms-api-<entorno>` | Lambda `cartec-lms-api-<entorno>` (Rust, arm64) + Function URL + rol `cartec-lms-api-<entorno>-lambda` solo con permiso de logs + grupo de logs (30 días) | `sam deploy` |
 | 4 | Bucket S3 de SAM | Guarda el zip de la Lambda | `sam deploy --resolve-s3` (automático) |
 | 5 | Datos de ejemplo (solo `preview`, opcional) | Cursos de Ciencia, Matemática y Física marcados `[datos de ejemplo]` | `aws amplifygen3 backend seed` |
 
@@ -61,7 +61,7 @@ cd app && flutter test
 
 ## 2. Desplegar en `preview`
 
-Antes, crea la política `cartec-limite-lambda` (paso 2 de `docs/GUIA_GITHUB.md`): la plantilla de la Lambda la usa como límite de permisos.
+Si ya creaste el rol `cartec-lms-api-preview-lambda` (paso 2 de `docs/GUIA_GITHUB.md`), exporta `ROL_LAMBDA_ARN=arn:aws:iam::717827130960:role/cartec-lms-api-preview-lambda` antes del script y la plantilla lo usará en vez de crear uno.
 
 ```bash
 SEMBRAR=1 bash scripts/desplegar.sh preview     # SEMBRAR=1 carga los cursos de ejemplo

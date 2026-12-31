@@ -16,7 +16,7 @@ lms-cartec/
 ├── app/                   # Flutter (web hoy; Android, iOS y escritorio después)
 ├── functions/template.yaml# Lambda de la API (AWS SAM)
 ├── .github/workflows/   # pruebas + despliegue a preview con OIDC
-├── iam/                 # políticas del rol de GitHub (confianza, límite, permisos)
+├── iam/                 # roles de GitHub y de la Lambda (confianza y permisos mínimos)
 ├── scripts/               # desplegar.sh, probar-base-local.sh, generar_seed.py
 ├── tests/sql/             # pruebas de RLS y auditoría del esquema
 └── docs/GUIA_DESPLIEGUE.md
