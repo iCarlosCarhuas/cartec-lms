@@ -48,7 +48,10 @@ DEPLOY_FLAGS=(--prebuilt app/build/web)
 
 compilar_web () {
   local api_url="$1"
-  (cd app && flutter pub get >/dev/null && flutter build web --release \
+  # --wasm: compila a WebAssembly (más rápido) y deja JavaScript de respaldo
+  #         para navegadores viejos. --no-web-resources-cdn: CanvasKit se sirve
+  #         desde nuestro dominio, sin cargar nada de terceros.
+  (cd app && flutter pub get >/dev/null && flutter build web --release --wasm --no-web-resources-cdn \
      --dart-define=API_URL="$api_url" --dart-define=INSTITUCION="$INSTITUCION")
 }
 

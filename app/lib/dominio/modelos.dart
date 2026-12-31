@@ -63,10 +63,12 @@ class Modulo {
 class EvaluacionResumen {
   final String id, titulo;
   final bool esFinal;
+  final String? moduloId;
   EvaluacionResumen.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         titulo = j['titulo'] as String,
-        esFinal = j['es_final'] as bool;
+        esFinal = j['es_final'] as bool,
+        moduloId = j['modulo_id'] as String?;
 }
 
 class DetalleCurso {
@@ -174,12 +176,144 @@ class Estadisticas {
         tasaAprobacion = (j['tasa_aprobacion'] as num).toDouble();
 }
 
+// ---------------------------------------------------------------------
+// Gestión (docente y admin)
+// ---------------------------------------------------------------------
+
+/// Quién soy en la institución. Sirve para ARMAR EL MENÚ, no para dar
+/// permisos: la base revisa cada petición con la seguridad por fila.
+class MiContexto {
+  final String institucion;
+  final String? nombre;
+  final List<String> roles;
+  final bool puedeEnsenar, esAdmin;
+  const MiContexto({
+    required this.institucion,
+    this.nombre,
+    this.roles = const [],
+    this.puedeEnsenar = false,
+    this.esAdmin = false,
+  });
+  MiContexto.fromJson(Map<String, dynamic> j)
+      : institucion = j['institucion'] as String,
+        nombre = j['nombre'] as String?,
+        roles = (j['roles'] as List).cast<String>(),
+        puedeEnsenar = j['puede_ensenar'] as bool,
+        esAdmin = j['es_admin'] as bool;
+
+  String get saludo => (nombre == null || nombre!.trim().isEmpty) ? 'Hola' : 'Hola, ${nombre!.split(' ').first}';
+}
+
+class CursoGestionado {
+  final String id, titulo, descripcion, estado;
+  final String? categoria;
+  final int modulos, lecciones, evaluaciones, inscritos;
+  CursoGestionado.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        titulo = j['titulo'] as String,
+        descripcion = j['descripcion'] as String,
+        estado = j['estado'] as String,
+        categoria = j['categoria'] as String?,
+        modulos = j['modulos'] as int,
+        lecciones = j['lecciones'] as int,
+        evaluaciones = j['evaluaciones'] as int,
+        inscritos = j['inscritos'] as int;
+  bool get publicado => estado == 'publicado';
+}
+
+class PanelDocente {
+  final MiContexto contexto;
+  final List<CursoGestionado> cursos;
+  PanelDocente.fromJson(Map<String, dynamic> j)
+      : contexto = MiContexto.fromJson(j['contexto'] as Map<String, dynamic>),
+        cursos = (j['cursos'] as List).map((c) => CursoGestionado.fromJson(c as Map<String, dynamic>)).toList();
+  int get totalInscritos => cursos.fold(0, (s, c) => s + c.inscritos);
+  int get publicados => cursos.where((c) => c.publicado).length;
+}
+
+class NotaAlumno {
+  final String alumnoId, nombre;
+  final int completadas, total, porcentaje, intentos;
+  final double? mejorNota;
+  final bool aprobado;
+  final String? certificado;
+  NotaAlumno.fromJson(Map<String, dynamic> j)
+      : alumnoId = j['alumno_id'] as String,
+        nombre = j['nombre'] as String,
+        completadas = j['completadas'] as int,
+        total = j['total'] as int,
+        porcentaje = j['porcentaje'] as int,
+        intentos = j['intentos'] as int,
+        mejorNota = (j['mejor_nota'] as num?)?.toDouble(),
+        aprobado = j['aprobado'] as bool,
+        certificado = j['certificado'] as String?;
+}
+
+class Miembro {
+  final String usuarioId, nombre, desde;
+  final List<String> roles;
+  Miembro.fromJson(Map<String, dynamic> j)
+      : usuarioId = j['usuario_id'] as String,
+        nombre = j['nombre'] as String,
+        roles = (j['roles'] as List).cast<String>(),
+        desde = j['desde'] as String;
+}
+
+class FilaReporte {
+  final String cursoId, titulo, estado;
+  final int inscritos, certificados, intentos;
+  final double avancePromedio, notaPromedio, tasaAprobacion;
+  FilaReporte.fromJson(Map<String, dynamic> j)
+      : cursoId = j['curso_id'] as String,
+        titulo = j['titulo'] as String,
+        estado = j['estado'] as String,
+        inscritos = j['inscritos'] as int,
+        certificados = j['certificados'] as int,
+        intentos = j['intentos'] as int,
+        avancePromedio = (j['avance_promedio'] as num).toDouble(),
+        notaPromedio = (j['nota_promedio'] as num).toDouble(),
+        tasaAprobacion = (j['tasa_aprobacion'] as num).toDouble();
+}
+
+/// Lo que arma el docente en el constructor de evaluaciones.
+class OpcionNueva {
+  String texto;
+  bool correcta;
+  OpcionNueva({this.texto = '', this.correcta = false});
+  Map<String, dynamic> toJson() => {'texto': texto.trim(), 'correcta': correcta};
+}
+
+class PreguntaNueva {
+  String enunciado;
+  double puntaje;
+  final List<OpcionNueva> opciones;
+  PreguntaNueva({this.enunciado = '', this.puntaje = 1, List<OpcionNueva>? opciones})
+      : opciones = opciones ?? [OpcionNueva(correcta: true), OpcionNueva()];
+
+  /// Mismas reglas que el backend y la base, para avisar antes de enviar.
+  String? problema(int numero) {
+    if (enunciado.trim().length < 3) return 'Escribe el enunciado de la pregunta $numero.';
+    if (opciones.length < 2) return 'La pregunta $numero necesita al menos 2 opciones.';
+    if (opciones.any((o) => o.texto.trim().isEmpty)) return 'Completa todas las opciones de la pregunta $numero.';
+    if (!opciones.any((o) => o.correcta)) return 'Marca la respuesta correcta de la pregunta $numero.';
+    if (puntaje <= 0) return 'El puntaje de la pregunta $numero debe ser mayor que 0.';
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'enunciado': enunciado.trim(),
+        'puntaje': puntaje,
+        'opciones': [for (final o in opciones) o.toJson()],
+      };
+}
+
 /// Error con significado que viene de la API: {"error": "...", "mensaje": "..."}
 class ErrorLms implements Exception {
   final int estado;
   final String codigo, mensaje;
   const ErrorLms(this.estado, this.codigo, this.mensaje);
   bool get pideSesion => estado == 401;
+  bool get sinPermiso => estado == 403;
   @override
   String toString() => mensaje;
 }

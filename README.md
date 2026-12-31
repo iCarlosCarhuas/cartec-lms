@@ -31,4 +31,15 @@ Flutter ──HTTPS──▶ Lambda (Rust) ──token del usuario──▶ Ampl
 
 - Despliegue automático desde GitHub: `docs/GUIA_GITHUB.md` (recomendado).
 - Despliegue manual desde una terminal: `docs/GUIA_DESPLIEGUE.md`.
-- Pruebas: `cd backend && cargo test --workspace` y `bash scripts/probar-base-local.sh`.
+- Pruebas: `cd backend && cargo test --workspace`, `bash scripts/probar-base-local.sh` y `cd app && flutter test`.
+
+## La app por rol
+
+| Rol | Qué ve | Pantallas |
+|---|---|---|
+| Visitante | Portada, catálogo, detalle de curso, verificar certificado | `ui/publico/` |
+| Alumno | Mi aprendizaje, lecciones, evaluaciones, certificado | `ui/alumno/` |
+| Docente | Mis cursos, editor (módulos, lecciones con vista previa), constructor de evaluaciones, notas | `ui/docente/` |
+| Admin | Resumen de la institución y miembros con sus roles | `ui/admin/` |
+
+El menú se arma con `GET /v1/instituciones/{slug}/yo`, pero ocultar un botón no es seguridad: cada petición la revisa la base con RLS.

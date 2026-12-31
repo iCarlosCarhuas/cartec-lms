@@ -26,4 +26,21 @@ void main() {
     expect(d.modulos.first.lecciones.first.completada, isTrue);
     expect(d.evaluaciones.single.esFinal, isTrue);
   });
+
+  test('PreguntaNueva avisa lo que falta antes de enviar', () {
+    final p = PreguntaNueva();
+    expect(p.problema(1), contains('enunciado'));
+    p.enunciado = '¿Cuánto es 2 + 2?';
+    expect(p.problema(1), contains('opciones'));
+    p.opciones[0].texto = '4';
+    p.opciones[1].texto = '5';
+    expect(p.problema(1), isNull); // la primera viene marcada como correcta
+    p.opciones[0].correcta = false;
+    expect(p.problema(1), contains('correcta'));
+  });
+
+  test('MiContexto saluda por el primer nombre', () {
+    expect(const MiContexto(institucion: 'X', nombre: 'Ana Pérez').saludo, 'Hola, Ana');
+    expect(const MiContexto(institucion: 'X').saludo, 'Hola');
+  });
 }

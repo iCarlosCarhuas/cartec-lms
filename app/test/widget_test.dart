@@ -1,4 +1,4 @@
-import 'package:cartec_aula/ui/pantallas/leccion.dart';
+import 'package:cartec_aula/ui/comunes/texto_leccion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,5 +11,10 @@ void main() {
     expect(find.text('•  g = 9,8 m/s²'), findsOneWidget);
     // El HTML no se interpreta: se muestra tal cual, como texto.
     expect(find.text('<script>alert(1)</script>'), findsOneWidget);
+  });
+
+  testWidgets('TextoLeccion entiende **negrita** sin perder el texto', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: TextoLeccion('La **gravedad** acelera.'))));
+    expect(find.textContaining('gravedad', findRichText: true), findsOneWidget);
   });
 }

@@ -19,6 +19,30 @@ abstract class RepositorioLms {
   Future<Evaluacion> evaluacion(String id);
   Future<ResultadoIntento> rendir(String evaluacionId, Map<String, Set<String>> respuestas);
   Future<Certificado> verificar(String codigo);
+
+  // Gestión. La app muestra u oculta estas pantallas según el rol, pero
+  // quien decide de verdad es la base: si alguien llama sin permiso,
+  // recibe 403.
+  Future<MiContexto> miContexto();
+  Future<PanelDocente> panelDocente();
+  Future<String> crearCurso(String titulo, String descripcion);
+  Future<void> publicarCurso(String cursoId);
+  Future<String> crearModulo(String cursoId, String titulo);
+  Future<void> eliminarModulo(String moduloId);
+  Future<String> crearLeccion(String moduloId,
+      {required String titulo, required String tipo, int? duracionMin, String cuerpo = '', String? urlVideo});
+  Future<void> eliminarLeccion(String leccionId);
+  Future<String> crearEvaluacion(String cursoId,
+      {required String titulo,
+      String? moduloId,
+      double notaAprobacion = 60,
+      int maxIntentos = 3,
+      required List<PreguntaNueva> preguntas});
+  Future<List<NotaAlumno>> notas(String cursoId);
+  Future<List<FilaReporte>> reporte();
+  Future<List<Miembro>> miembros();
+  Future<void> asignarRol(String usuarioId, String rol);
+  Future<void> quitarRol(String usuarioId, String rol);
 }
 
 /// Tokens que maneja la sesión (ver estado/sesion.dart).
@@ -54,6 +78,7 @@ class ApiLms implements RepositorioLms {
       final uri = _uri(ruta, q);
       final peticion = switch (metodo) {
         'POST' => _http.post(uri, headers: cabeceras, body: jsonEncode(cuerpo ?? {})),
+        'DELETE' => _http.delete(uri, headers: cabeceras),
         _ => _http.get(uri, headers: cabeceras),
       };
       return peticion.timeout(_tiempo);
@@ -120,4 +145,82 @@ class ApiLms implements RepositorioLms {
   @override
   Future<Certificado> verificar(String codigo) async => Certificado.fromJson(
       await _pedir('GET', '/v1/certificados/${Uri.encodeComponent(codigo.trim())}', conSesion: false));
+
+  // ----------------------------- Gestión ------------------------------
+
+  static String _id(dynamic j) => (j as Map<String, dynamic>)['id'] as String;
+  static List<T> _lista<T>(dynamic j, T Function(Map<String, dynamic>) f) =>
+      (j as List).map((e) => f(e as Map<String, dynamic>)).toList();
+
+  @override
+  Future<MiContexto> miContexto() async => MiContexto.fromJson(await _pedir('GET', '/v1/instituciones/$_inst/yo'));
+
+  @override
+  Future<PanelDocente> panelDocente() async =>
+      PanelDocente.fromJson(await _pedir('GET', '/v1/instituciones/$_inst/panel-docente'));
+
+  @override
+  Future<String> crearCurso(String titulo, String descripcion) async => _id(await _pedir(
+      'POST', '/v1/instituciones/$_inst/cursos',
+      cuerpo: {'titulo': titulo.trim(), 'descripcion': descripcion.trim()}));
+
+  @override
+  Future<void> publicarCurso(String cursoId) => _pedir('POST', '/v1/cursos/$cursoId/publicar');
+
+  @override
+  Future<String> crearModulo(String cursoId, String titulo) async =>
+      _id(await _pedir('POST', '/v1/cursos/$cursoId/modulos', cuerpo: {'titulo': titulo.trim()}));
+
+  @override
+  Future<void> eliminarModulo(String moduloId) => _pedir('DELETE', '/v1/modulos/$moduloId');
+
+  @override
+  Future<String> crearLeccion(String moduloId,
+          {required String titulo, required String tipo, int? duracionMin, String cuerpo = '', String? urlVideo}) async =>
+      _id(await _pedir('POST', '/v1/modulos/$moduloId/lecciones', cuerpo: {
+        'titulo': titulo.trim(),
+        'tipo': tipo,
+        'duracion_min': duracionMin,
+        'cuerpo': cuerpo,
+        'url_video': (urlVideo == null || urlVideo.trim().isEmpty) ? null : urlVideo.trim(),
+      }));
+
+  @override
+  Future<void> eliminarLeccion(String leccionId) => _pedir('DELETE', '/v1/lecciones/$leccionId');
+
+  @override
+  Future<String> crearEvaluacion(String cursoId,
+          {required String titulo,
+          String? moduloId,
+          double notaAprobacion = 60,
+          int maxIntentos = 3,
+          required List<PreguntaNueva> preguntas}) async =>
+      _id(await _pedir('POST', '/v1/cursos/$cursoId/evaluaciones', cuerpo: {
+        'titulo': titulo.trim(),
+        'modulo_id': moduloId,
+        'nota_aprobacion': notaAprobacion,
+        'max_intentos': maxIntentos,
+        'preguntas': [for (final p in preguntas) p.toJson()],
+      }));
+
+  @override
+  Future<List<NotaAlumno>> notas(String cursoId) async =>
+      _lista(await _pedir('GET', '/v1/cursos/$cursoId/notas'), NotaAlumno.fromJson);
+
+  @override
+  Future<List<FilaReporte>> reporte() async =>
+      _lista(await _pedir('GET', '/v1/instituciones/$_inst/reporte'), FilaReporte.fromJson);
+
+  @override
+  Future<List<Miembro>> miembros() async =>
+      _lista(await _pedir('GET', '/v1/instituciones/$_inst/miembros'), Miembro.fromJson);
+
+  @override
+  Future<void> asignarRol(String usuarioId, String rol) => _pedir(
+      'POST', '/v1/instituciones/$_inst/miembros/${Uri.encodeComponent(usuarioId)}/roles',
+      cuerpo: {'rol': rol});
+
+  @override
+  Future<void> quitarRol(String usuarioId, String rol) => _pedir(
+      'DELETE', '/v1/instituciones/$_inst/miembros/${Uri.encodeComponent(usuarioId)}/roles/${Uri.encodeComponent(rol)}');
 }
