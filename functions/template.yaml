@@ -25,8 +25,25 @@ Parameters:
       ARN de un rol YA creado para la Lambda (lo usa GitHub Actions, así su rol
       no necesita permiso para crear roles). Vacío = la plantilla crea el rol.
 
+  # Materiales (salidas de la pila cartec-lms-almacen-<entorno>). Vacíos =
+  # la API arranca igual y los materiales responden "no disponible".
+  MaterialesBucket:
+    Type: String
+    Default: ''
+  CloudFrontDominio:
+    Type: String
+    Default: ''
+  CloudFrontIdLlave:
+    Type: String
+    Default: ''
+  CloudFrontLlaveSsm:
+    Type: String
+    Default: ''
+
 Conditions:
   CrearRol: !Equals [!Ref RolLambdaArn, '']
+  ConMateriales: !Not [!Equals [!Ref MaterialesBucket, '']]
+  CrearRolConMateriales: !And [!Condition CrearRol, !Condition ConMateriales]
 
 Resources:
   ApiLms:
@@ -47,17 +64,22 @@ Resources:
           AMPLIFY_BACKEND_URL: !Ref BackendUrl
           AMPLIFY_BACKEND_PUBLISHABLE_KEY: !Ref PublishableKey
           ORIGEN_APP: !Ref AppOrigin
+          MATERIALES_BUCKET: !Ref MaterialesBucket
+          CLOUDFRONT_DOMINIO: !Ref CloudFrontDominio
+          CLOUDFRONT_ID_LLAVE: !Ref CloudFrontIdLlave
+          CLOUDFRONT_LLAVE_SSM: !Ref CloudFrontLlaveSsm
           RUST_LOG: info
       # Mínimo privilegio (OWASP A01/A05): la API habla con el Data API
       # COMO EL USUARIO (su token), así que NO necesita amplifygen3:Connect
-      # ni ningún permiso de acceso total. Solo escribe SUS logs.
+      # ni ningún permiso de acceso total. Escribe SUS logs y, si hay
+      # materiales, firma URL de SU bucket (solo bajo t/) y lee SU llave.
       Role: !If [CrearRol, !GetAtt RolApi.Arn, !Ref RolLambdaArn]
       FunctionUrlConfig:
         AuthType: NONE                # la autenticación la hace el token de cada usuario
         Cors:
           AllowOrigins: [!Ref AppOrigin]
           AllowHeaders: [authorization, content-type]
-          AllowMethods: [GET, POST, DELETE]
+          AllowMethods: [GET, POST, DELETE]   # los archivos NO pasan por aquí: van directo a S3
           MaxAge: 600
 
   RolApi:
@@ -79,6 +101,34 @@ Resources:
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !Sub '${LogsApi.Arn}:*'
+
+  PermisosMateriales:
+    Type: AWS::IAM::RolePolicy
+    Condition: CrearRolConMateriales
+    Properties:
+      RoleName: !Ref RolApi
+      PolicyName: materiales
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ObjetosDeMateriales
+            Effect: Allow
+            Action: [s3:PutObject, s3:GetObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+            Resource: !Sub arn:aws:s3:::${MaterialesBucket}/t/*
+          - Sid: SaberSiExiste
+            Effect: Allow
+            Action: s3:ListBucket            # sin esto, un archivo que falta da 403 y no 404
+            Resource: !Sub arn:aws:s3:::${MaterialesBucket}
+            Condition: { StringLike: { 's3:prefix': 't/*' } }
+          - Sid: LeerLaLlaveDeFirma
+            Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cartec-lms/${Entorno}/*
+          - Sid: DescifrarSoloViaSsm
+            Effect: Allow
+            Action: kms:Decrypt
+            Resource: '*'
+            Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
 
   LogsApi:
     Type: AWS::Logs::LogGroup

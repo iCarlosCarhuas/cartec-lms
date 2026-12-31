@@ -32,9 +32,9 @@ IAM → **Proveedores de identidad** → **Agregar proveedor**:
 
 ### 2. Rol de la Lambda `cartec-lms-api-preview-lambda`
 
-IAM → **Roles** → **Crear rol** → **Política de confianza personalizada** → pega `iam/4-confianza-rol-lambda.json` → sin políticas administradas → nombre `cartec-lms-api-preview-lambda`. Luego **Crear política insertada** → pega `iam/5-permisos-rol-lambda.json` → nombre `solo-sus-logs`.
+IAM → **Roles** → **Crear rol** → **Política de confianza personalizada** → pega `iam/4-confianza-rol-lambda.json` → sin políticas administradas → nombre `cartec-lms-api-preview-lambda`. Luego **Crear política insertada** → pega `iam/5-permisos-rol-lambda.json` → nombre `permisos-api-preview`.
 
-Para qué sirve: el rol de GitHub **no** puede crear roles; solo puede "pasar" este rol ya hecho a la Lambda. Así, aunque alguien tomara control del workflow, no podría fabricarse un rol con más poder. Este rol solo escribe logs.
+Para qué sirve: el rol de GitHub **no** puede crear roles; solo puede "pasar" este rol ya hecho a la Lambda. Así, aunque alguien tomara control del workflow, no podría fabricarse un rol con más poder. Este rol escribe sus logs y, para los materiales, solo toca archivos bajo `t/` del bucket `cartec-lms-materiales-preview-717827130960` y lee su llave de firma en SSM (`/cartec-lms/preview/*`). Si ya creaste el rol con la versión anterior de `iam/5`, reemplaza su política insertada con la nueva.
 
 ### 3. Rol `cartec-github-deploy`
 
@@ -82,6 +82,22 @@ El primer deploy desde GitHub crea la base, aplica las migraciones y configura e
 
 Repo → **Actions** → *Pruebas y despliegue a preview* → **Run workflow** (marca "Cargar cursos de EJEMPLO" si quieres los cursos de prueba). Al terminar, el log muestra la dirección del sitio y de la API.
 
+### 8. Materiales y videos (cuando quieras activarlos, con tu usuario `cartec`)
+
+No necesita root: tu usuario `cartec` puede crear buckets, CloudFront y parámetros de SSM. Lo más cómodo es **CloudShell** en us-east-2 con el repo clonado.
+
+1. `bash scripts/crear-llaves-cloudfront.sh preview`: guarda la llave privada cifrada en SSM y deja la pública en `/tmp`.
+2. Crea la pila del almacén (usa la dirección del sitio que mostró el primer despliegue):
+   ```
+   aws cloudformation deploy --region us-east-2 --template-file infra/almacenamiento.yaml \
+     --stack-name cartec-lms-almacen-preview \
+     --parameter-overrides Entorno=preview AppOrigin=https://TU-SITIO \
+       LlavePublicaPem="$(cat /tmp/cartec-cloudfront-preview.pub.pem)"
+   ```
+3. Vuelve a correr el workflow: el despliegue encuentra la pila y le pasa el bucket y la llave a la API.
+
+Hasta que hagas esto, la API funciona igual y la sección de materiales responde "no disponible".
+
 ## Qué puede y qué no puede hacer el rol
 
 | Puede | No puede |
@@ -89,6 +105,7 @@ Repo → **Actions** → *Pruebas y despliegue a preview* → **Run workflow** (
 | Desplegar la app `cartec-lms` (web + migraciones) y leer su URL y clave pública | Crear o borrar apps, entornos o ramas de Amplify; leer datos de la base (`amplifygen3:Connect`) |
 | Crear/actualizar la pila `cartec-lms-api-*`, su Lambda, su grupo de logs y el bucket de SAM | Tocar cualquier otra Lambda, pila, bucket o grupo de logs |
 | Pasar el rol ya creado `cartec-lms-api-preview-lambda` a la Lambda | Crear, editar o borrar roles; pasar roles a otro servicio |
+| Leer las salidas de la pila `cartec-lms-almacen-*` | Crear, cambiar o borrar el bucket, CloudFront o las llaves |
 
 La guía de AWS advierte que los permisos de despliegue de backend alcanzan a todos los backends de la cuenta. Si mañana tienes otros clientes, lo más seguro es una cuenta de AWS por entorno o por cliente.
 

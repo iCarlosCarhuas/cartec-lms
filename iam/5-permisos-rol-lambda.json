@@ -9,6 +9,46 @@
         "logs:PutLogEvents"
       ],
       "Resource": "arn:aws:logs:us-east-2:717827130960:log-group:/aws/lambda/cartec-lms-api-preview:*"
+    },
+    {
+      "Sid": "ObjetosDeMateriales",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::cartec-lms-materiales-preview-717827130960/t/*"
+    },
+    {
+      "Sid": "SaberSiExiste",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::cartec-lms-materiales-preview-717827130960",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": "t/*"
+        }
+      }
+    },
+    {
+      "Sid": "LeerLaLlaveDeFirma",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-2:717827130960:parameter/cartec-lms/preview/*"
+    },
+    {
+      "Sid": "DescifrarSoloViaSsm",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.us-east-2.amazonaws.com"
+        }
+      }
     }
   ]
 }

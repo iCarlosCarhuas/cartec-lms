@@ -126,6 +126,15 @@ mod tests {
             .expect("CloudFront podrá verificar la firma con la llave pública");
     }
 
+    /// Llave hecha con openssl, como en scripts/crear-llaves-cloudfront.sh.
+    /// Se corre con: PEM_OPENSSL=/ruta/privada.pem cargo test -p adaptador-s3
+    #[test]
+    fn acepta_la_llave_que_genera_openssl() {
+        let Ok(ruta) = std::env::var("PEM_OPENSSL") else { return };
+        let pem = std::fs::read_to_string(ruta).unwrap();
+        assert!(FirmanteCloudFront::nuevo("d1.cloudfront.net", "K", &pem).is_ok());
+    }
+
     #[test]
     fn configuracion_mala_se_rechaza_sin_mostrar_la_llave() {
         let (pem, _) = pem_de_prueba();

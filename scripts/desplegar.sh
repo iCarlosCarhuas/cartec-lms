@@ -94,6 +94,22 @@ INFO="$(aws amplifygen3 backend info --env "$ENTORNO" --output json)"
 BACKEND_URL="$(jq -r '.BackendUrl' <<<"$INFO")"
 CLAVE="$(jq -r '.PublishableKey' <<<"$INFO")"
 
+# Materiales: si existe la pila cartec-lms-almacen-<entorno> (la creas una vez,
+# ver docs/GUIA_DESPLIEGUE.md), la API recibe el bucket y la llave de CloudFront.
+salida_almacen () {
+  aws cloudformation describe-stacks --region "$REGION" --stack-name "cartec-lms-almacen-$ENTORNO" \
+    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null || true
+}
+MATERIALES=()
+BUCKET="$(salida_almacen MaterialesBucket)"
+if [ -n "$BUCKET" ] && [ "$BUCKET" != None ]; then
+  MATERIALES=(MaterialesBucket="$BUCKET" CloudFrontDominio="$(salida_almacen CloudFrontDominio)"
+              CloudFrontIdLlave="$(salida_almacen CloudFrontIdLlave)" CloudFrontLlaveSsm="$(salida_almacen CloudFrontLlaveSsm)")
+  echo "    Materiales: bucket $BUCKET"
+else
+  echo "    Materiales: sin pila cartec-lms-almacen-$ENTORNO (la API arranca sin subida de archivos)"
+fi
+
 echo "==> 3/5 Compilando la API Rust para Lambda (arm64)"
 (cd backend && cargo lambda build --release --arm64 --bin api)
 
@@ -102,7 +118,7 @@ echo "==> 4/5 Desplegando la Lambda"
    --region "$REGION" --resolve-s3 --capabilities CAPABILITY_NAMED_IAM \
    --no-confirm-changeset --no-fail-on-empty-changeset \
    --parameter-overrides BackendUrl="$BACKEND_URL" PublishableKey="$CLAVE" AppOrigin="$ORIGEN" Entorno="$ENTORNO" \
-      RolLambdaArn="${ROL_LAMBDA_ARN:-}")
+      RolLambdaArn="${ROL_LAMBDA_ARN:-}" "${MATERIALES[@]}")
 API_URL="$(url_api_actual)"; API_URL="${API_URL%/}"
 
 if [ "$API_URL" != "$API_PREVIA" ]; then

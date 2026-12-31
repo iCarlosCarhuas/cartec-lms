@@ -96,6 +96,25 @@ bash scripts/desplegar.sh production     # pide escribir "produccion" para segui
 ```
 No cargues `seed.sql` en producción.
 
+## Materiales y videos
+
+Los archivos de los docentes viven en un bucket S3 **privado** y se ven a través de **CloudFront** con enlaces firmados que vencen (10 minutos un documento, 4 horas un video). El archivo nunca pasa por la Lambda: la API solo revisa permisos en la base y firma URL; el navegador sube directo a S3 (en partes de 16 MiB si pasa de 64 MiB).
+
+Activarlo, una vez por entorno, con tu usuario `cartec`:
+
+```bash
+bash scripts/crear-llaves-cloudfront.sh preview
+aws cloudformation deploy --region us-east-2 --template-file infra/almacenamiento.yaml \
+  --stack-name cartec-lms-almacen-preview \
+  --parameter-overrides Entorno=preview AppOrigin=https://TU-SITIO \
+    LlavePublicaPem="$(cat /tmp/cartec-cloudfront-preview.pub.pem)"
+bash scripts/desplegar.sh preview      # pasa bucket y llave a la API
+```
+
+Tipos permitidos: PDF, Word, Excel, PowerPoint, PNG, JPG, WebP y MP4. Cada academia tiene una cuota (20 GiB por defecto, columna `tenants.cuota_almacenamiento_bytes`). Para que un video se reproduzca en cualquier navegador, súbelo en MP4 con H.264 y AAC (lo que exportan casi todos los programas por defecto).
+
+Costos de referencia (Ohio, precios públicos de AWS a dic. 2026): S3 0,023 USD por GB al mes; CloudFront da gratis 1 TB de salida y 10 millones de peticiones al mes, y después cobra unos 0,11 USD por GB hacia Sudamérica. Convertir videos a HLS con MediaConvert costaría aparte (0,0075 USD por minuto en SD, 0,015 en HD) y hoy no está activado.
+
 ## Costos y "sueño" del backend
 
 - El backend duerme tras 5 minutos sin tráfico y despierta en segundos. En el plan gratuito, si nadie lo usa en 7 días se **pausa**: `aws amplifygen3 backend resume --env preview`.
