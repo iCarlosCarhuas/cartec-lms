@@ -6,8 +6,9 @@ use dominio::aprendizaje::{ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::{EstructuraCurso, EvaluacionResumen, NuevoCurso, ResumenCurso, TerminoBusqueda};
 use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, RespuestasEnviadas, ResultadoIntento};
+use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
 use dominio::identidad::{Credenciales, NombrePersona, Sesion, TokenAcceso, TokenSesion};
-use dominio::ids::{CursoId, EvaluacionId, InscripcionId, LeccionId, TenantId};
+use dominio::ids::{CursoId, EvaluacionId, InscripcionId, LeccionId, ModuloId, TenantId};
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
 use dominio::{ErrorDominio, Resultado};
@@ -76,6 +77,23 @@ pub trait RepositorioEvaluaciones: Send + Sync {
     async fn para_rendir(&self, ctx: &Contexto, evaluacion: EvaluacionId) -> Resultado<EvaluacionParaRendir>;
     async fn enviar(&self, ctx: &Contexto, evaluacion: EvaluacionId, respuestas: &RespuestasEnviadas) -> Resultado<ResultadoIntento>;
     async fn verificar(&self, codigo: &CodigoCertificado) -> Resultado<Option<CertificadoVerificado>>;
+}
+
+/// Gestión para docentes y admins. Cada método es UNA llamada a la base
+/// (casi siempre una función que corre con los permisos del usuario).
+#[async_trait]
+pub trait RepositorioGestion: Send + Sync {
+    async fn mi_contexto(&self, ctx: &Contexto, slug: &Slug) -> Resultado<MiContexto>;
+    async fn cursos_gestionados(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<CursoGestionado>>;
+    async fn crear_modulo(&self, ctx: &Contexto, curso: CursoId, nuevo: &NuevoModulo) -> Resultado<ModuloId>;
+    async fn eliminar_modulo(&self, ctx: &Contexto, modulo: ModuloId) -> Resultado<()>;
+    async fn crear_leccion(&self, ctx: &Contexto, modulo: ModuloId, nueva: &NuevaLeccion) -> Resultado<LeccionId>;
+    async fn eliminar_leccion(&self, ctx: &Contexto, leccion: LeccionId) -> Resultado<()>;
+    async fn crear_evaluacion(&self, ctx: &Contexto, curso: CursoId, nueva: &NuevaEvaluacion) -> Resultado<EvaluacionId>;
+    async fn notas(&self, ctx: &Contexto, curso: CursoId) -> Resultado<Vec<NotaAlumno>>;
+    async fn miembros(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<Miembro>>;
+    async fn asignar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()>;
+    async fn quitar_rol(&self, ctx: &Contexto, tenant: TenantId, usuario: &UsuarioId, rol: Rol) -> Resultado<()>;
 }
 
 /// Avisos (correo, WhatsApp, cola...). Hoy hay un adaptador que solo

@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -54,9 +54,20 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/instituciones/{slug}/cursos", get(catalogo).post(crear_curso))
         .route("/v1/instituciones/{slug}/cursos/{curso}/inscripcion", post(inscribirme))
         .route("/v1/instituciones/{slug}/reporte", get(reporte))
+        .route("/v1/instituciones/{slug}/yo", get(yo))
+        .route("/v1/instituciones/{slug}/panel-docente", get(panel_docente))
+        .route("/v1/instituciones/{slug}/miembros", get(miembros))
+        .route("/v1/instituciones/{slug}/miembros/{usuario}/roles", post(asignar_rol))
+        .route("/v1/instituciones/{slug}/miembros/{usuario}/roles/{rol}", delete(quitar_rol))
         // Cursos y lecciones
         .route("/v1/cursos/{curso}", get(detalle_curso))
         .route("/v1/cursos/{curso}/publicar", post(publicar_curso))
+        .route("/v1/cursos/{curso}/modulos", post(crear_modulo))
+        .route("/v1/cursos/{curso}/evaluaciones", post(crear_evaluacion))
+        .route("/v1/cursos/{curso}/notas", get(notas))
+        .route("/v1/modulos/{modulo}", delete(eliminar_modulo))
+        .route("/v1/modulos/{modulo}/lecciones", post(crear_leccion))
+        .route("/v1/lecciones/{leccion}", delete(eliminar_leccion))
         .route("/v1/lecciones/{leccion}/contenido", get(contenido))
         .route("/v1/lecciones/{leccion}/completar", post(completar))
         .route("/v1/mi-aprendizaje", get(mi_aprendizaje))
@@ -82,7 +93,7 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         api.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origenes_cors))
-                .allow_methods([Method::GET, Method::POST])
+                .allow_methods([Method::GET, Method::POST, Method::DELETE])
                 .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         )
     }
@@ -178,6 +189,80 @@ async fn rendir(State(lms): Estado, Ctx(ctx): Ctx, Path(ev): Path<String>, Json(
 
 async fn verificar(State(lms): Estado, Path(codigo): Path<String>) -> RespuestaApi<Json<CertificadoOut>> {
     Ok(Json(lms.verificar_certificado(&codigo).await?.into()))
+}
+
+// ---------------------------- Gestión ---------------------------------
+
+async fn yo(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<ContextoOut>> {
+    Ok(Json(lms.mi_contexto(&ctx, &slug).await?.into()))
+}
+
+async fn panel_docente(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<PanelDocenteOut>> {
+    Ok(Json(lms.panel_docente(&ctx, &slug).await?.into()))
+}
+
+async fn crear_modulo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<TituloIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let m = lms.crear_modulo(&ctx, id(&curso)?, &b.titulo).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: m.0 })))
+}
+
+async fn eliminar_modulo(State(lms): Estado, Ctx(ctx): Ctx, Path(modulo): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_modulo(&ctx, id(&modulo)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn crear_leccion(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(modulo): Path<String>,
+    Json(b): Json<NuevaLeccionIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let l = lms.crear_leccion(&ctx, id(&modulo)?, &b.titulo, &b.tipo, b.duracion_min, &b.cuerpo, b.url_video.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: l.0 })))
+}
+
+async fn eliminar_leccion(State(lms): Estado, Ctx(ctx): Ctx, Path(leccion): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_leccion(&ctx, id(&leccion)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn crear_evaluacion(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<NuevaEvaluacionIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let preguntas = b.preguntas.into_iter().map(Into::into).collect();
+    let e = lms.crear_evaluacion(&ctx, id(&curso)?, &b.titulo, b.modulo_id, b.nota_aprobacion, b.max_intentos, preguntas).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: e.0 })))
+}
+
+async fn notas(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<Vec<NotaOut>>> {
+    Ok(Json(lms.notas_curso(&ctx, id(&curso)?).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn miembros(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<Vec<MiembroOut>>> {
+    Ok(Json(lms.miembros(&ctx, &slug).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn asignar_rol(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path((slug, usuario)): Path<(String, String)>,
+    Json(b): Json<RolIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.asignar_rol(&ctx, &slug, &usuario, &b.rol).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn quitar_rol(State(lms): Estado, Ctx(ctx): Ctx, Path((slug, usuario, rol)): Path<(String, String, String)>) -> RespuestaApi<StatusCode> {
+    lms.quitar_rol(&ctx, &slug, &usuario, &rol).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

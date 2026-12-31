@@ -14,6 +14,7 @@ mod auth;
 mod cliente;
 mod datos;
 mod errores;
+mod gestion;
 mod notificador;
 
 pub use cliente::{ClienteAmplify, ConfigAmplify};

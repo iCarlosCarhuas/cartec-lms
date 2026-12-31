@@ -57,7 +57,7 @@ Resources:
         Cors:
           AllowOrigins: [!Ref AppOrigin]
           AllowHeaders: [authorization, content-type]
-          AllowMethods: [GET, POST]
+          AllowMethods: [GET, POST, DELETE]
           MaxAge: 600
 
   RolApi:

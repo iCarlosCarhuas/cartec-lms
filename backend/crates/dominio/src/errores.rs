@@ -14,6 +14,8 @@ pub enum ReglaIncumplida {
     RegistroCerrado,
     EvaluacionVacia,
     CursoSinLecciones,
+    UltimoAdmin,
+    FinalExiste,
 }
 
 impl ReglaIncumplida {
@@ -25,6 +27,8 @@ impl ReglaIncumplida {
             Self::RegistroCerrado => "REGISTRO_CERRADO",
             Self::EvaluacionVacia => "EVALUACION_VACIA",
             Self::CursoSinLecciones => "CURSO_SIN_LECCIONES",
+            Self::UltimoAdmin => "ULTIMO_ADMIN",
+            Self::FinalExiste => "FINAL_EXISTE",
         }
     }
 
@@ -36,6 +40,8 @@ impl ReglaIncumplida {
             Self::RegistroCerrado => "Esta institución no acepta inscripciones abiertas.",
             Self::EvaluacionVacia => "La evaluación todavía no tiene preguntas.",
             Self::CursoSinLecciones => "Un curso necesita al menos una lección para publicarse.",
+            Self::UltimoAdmin => "La institución no puede quedarse sin administrador.",
+            Self::FinalExiste => "Este curso ya tiene una evaluación final.",
         }
     }
 
@@ -48,6 +54,8 @@ impl ReglaIncumplida {
             Self::RegistroCerrado,
             Self::EvaluacionVacia,
             Self::CursoSinLecciones,
+            Self::UltimoAdmin,
+            Self::FinalExiste,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

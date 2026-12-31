@@ -122,4 +122,15 @@ impl ClienteAmplify {
             .json(&cuerpo);
         self.ejecutar(rb, ctx).await
     }
+
+    /// DELETE devolviendo las filas borradas. Si la RLS no deja ver la
+    /// fila, PostgREST borra 0 filas sin error: por eso devolvemos lo
+    /// borrado y el repositorio decide si eso es "no encontrado".
+    pub(crate) async fn borrar<T: DeserializeOwned>(&self, ctx: &Contexto, tabla: &str, consulta: &[(&str, String)]) -> Resultado<Vec<T>> {
+        let rb = self
+            .peticion(Method::DELETE, &format!("rest/{tabla}"), ctx)
+            .query(consulta)
+            .header("Prefer", "return=representation");
+        self.ejecutar(rb, ctx).await
+    }
 }

@@ -28,7 +28,8 @@ async fn main() -> Result<(), Fallo> {
         identidad: amplify.clone(),
         catalogo: amplify.clone(),
         aprendizaje: amplify.clone(),
-        evaluaciones: amplify,
+        evaluaciones: amplify.clone(),
+        gestion: amplify,
         notificador: Arc::new(NotificadorRegistro),
     };
     let app = rutas::router(lms, rutas::origenes_cors_desde_entorno());

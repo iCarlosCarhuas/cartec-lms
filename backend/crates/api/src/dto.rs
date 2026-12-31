@@ -5,7 +5,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use aplicacion::DetalleCurso;
+use aplicacion::{DetalleCurso, PanelDocente, PreguntaEntrada};
+use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno};
 use dominio::aprendizaje::{ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::ResumenCurso;
 use dominio::certificado::CertificadoVerificado;
@@ -63,6 +64,70 @@ pub struct IntentoIn {
 #[derive(Deserialize)]
 pub struct BusquedaIn {
     pub q: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TituloIn {
+    pub titulo: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NuevaLeccionIn {
+    pub titulo: String,
+    pub tipo: String,
+    pub duracion_min: Option<u16>,
+    #[serde(default)]
+    pub cuerpo: String,
+    pub url_video: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpcionIn {
+    pub texto: String,
+    #[serde(default)]
+    pub correcta: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreguntaIn {
+    pub enunciado: String,
+    pub puntaje: Option<f64>,
+    pub opciones: Vec<OpcionIn>,
+}
+
+impl From<PreguntaIn> for PreguntaEntrada {
+    fn from(p: PreguntaIn) -> Self {
+        Self { enunciado: p.enunciado, puntaje: p.puntaje, opciones: p.opciones.into_iter().map(|o| (o.texto, o.correcta)).collect() }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NuevaEvaluacionIn {
+    pub titulo: String,
+    pub modulo_id: Option<Uuid>,
+    #[serde(default = "sesenta")]
+    pub nota_aprobacion: f64,
+    #[serde(default = "tres")]
+    pub max_intentos: u8,
+    pub preguntas: Vec<PreguntaIn>,
+}
+
+fn sesenta() -> f64 {
+    60.0
+}
+fn tres() -> u8 {
+    3
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RolIn {
+    pub rol: String,
 }
 
 // ------------------------------- Salidas ------------------------------
@@ -381,4 +446,111 @@ pub struct IdOut {
 #[derive(Serialize)]
 pub struct CompletadaOut {
     pub nueva: bool,
+}
+
+// ------------------------------- Gestión ------------------------------
+
+#[derive(Serialize)]
+pub struct ContextoOut {
+    pub institucion: String,
+    pub nombre: Option<String>,
+    pub roles: Vec<&'static str>,
+    pub puede_ensenar: bool,
+    pub es_admin: bool,
+}
+
+impl From<MiContexto> for ContextoOut {
+    fn from(c: MiContexto) -> Self {
+        Self {
+            puede_ensenar: c.puede_ensenar(),
+            es_admin: c.tiene(dominio::gestion::Rol::Admin),
+            roles: c.roles.iter().map(|r| r.como_texto()).collect(),
+            institucion: c.institucion,
+            nombre: c.nombre,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct CursoGestionadoOut {
+    pub id: Uuid,
+    pub titulo: String,
+    pub descripcion: String,
+    pub estado: &'static str,
+    pub categoria: Option<String>,
+    pub modulos: u32,
+    pub lecciones: u32,
+    pub evaluaciones: u32,
+    pub inscritos: u32,
+}
+
+impl From<CursoGestionado> for CursoGestionadoOut {
+    fn from(c: CursoGestionado) -> Self {
+        Self {
+            id: c.id.0,
+            titulo: c.titulo,
+            descripcion: c.descripcion,
+            estado: c.estado.como_texto(),
+            categoria: c.categoria,
+            modulos: c.modulos,
+            lecciones: c.lecciones,
+            evaluaciones: c.evaluaciones,
+            inscritos: c.inscritos,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PanelDocenteOut {
+    pub contexto: ContextoOut,
+    pub cursos: Vec<CursoGestionadoOut>,
+}
+
+impl From<PanelDocente> for PanelDocenteOut {
+    fn from(p: PanelDocente) -> Self {
+        Self { contexto: p.contexto.into(), cursos: p.cursos.into_iter().map(Into::into).collect() }
+    }
+}
+
+#[derive(Serialize)]
+pub struct NotaOut {
+    pub alumno_id: String,
+    pub nombre: String,
+    pub completadas: u32,
+    pub total: u32,
+    pub porcentaje: u8,
+    pub intentos: u32,
+    pub mejor_nota: Option<f64>,
+    pub aprobado: bool,
+    pub certificado: Option<String>,
+}
+
+impl From<NotaAlumno> for NotaOut {
+    fn from(n: NotaAlumno) -> Self {
+        Self {
+            porcentaje: n.porcentaje_avance(),
+            alumno_id: n.alumno,
+            nombre: n.nombre,
+            completadas: n.completadas,
+            total: n.total,
+            intentos: n.intentos,
+            mejor_nota: n.mejor_nota,
+            aprobado: n.aprobado,
+            certificado: n.certificado,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct MiembroOut {
+    pub usuario_id: String,
+    pub nombre: String,
+    pub roles: Vec<&'static str>,
+    pub desde: String,
+}
+
+impl From<Miembro> for MiembroOut {
+    fn from(m: Miembro) -> Self {
+        Self { usuario_id: m.usuario.as_str().to_owned(), nombre: m.nombre, roles: m.roles.iter().map(|r| r.como_texto()).collect(), desde: m.desde }
+    }
 }

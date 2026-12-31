@@ -6,7 +6,9 @@
 //! casos de uso no cambiarían ni una línea.
 
 pub mod casos_de_uso;
+mod gestion;
 pub mod puertos;
 
 pub use casos_de_uso::{DetalleCurso, Lms};
+pub use gestion::{PanelDocente, PreguntaEntrada};
 pub use puertos::Contexto;

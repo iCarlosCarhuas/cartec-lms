@@ -23,6 +23,7 @@ pub struct Lms {
     pub catalogo: Arc<dyn RepositorioCatalogo>,
     pub aprendizaje: Arc<dyn RepositorioAprendizaje>,
     pub evaluaciones: Arc<dyn RepositorioEvaluaciones>,
+    pub gestion: Arc<dyn RepositorioGestion>,
     pub notificador: Arc<dyn Notificador>,
 }
 

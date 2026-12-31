@@ -15,6 +15,7 @@ use dominio::aprendizaje::*;
 use dominio::catalogo::*;
 use dominio::certificado::*;
 use dominio::evaluacion::*;
+use dominio::gestion::*;
 use dominio::identidad::*;
 use dominio::ids::*;
 use dominio::institucion::*;
@@ -59,13 +60,27 @@ impl RepositorioEvaluaciones for Caido {
     async fn verificar(&self, _: &CodigoCertificado) -> Resultado<Option<CertificadoVerificado>> { caido() }
 }
 #[async_trait]
+impl RepositorioGestion for Caido {
+    async fn mi_contexto(&self, _: &Contexto, _: &Slug) -> Resultado<MiContexto> { caido() }
+    async fn cursos_gestionados(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<CursoGestionado>> { caido() }
+    async fn crear_modulo(&self, _: &Contexto, _: CursoId, _: &NuevoModulo) -> Resultado<ModuloId> { caido() }
+    async fn eliminar_modulo(&self, _: &Contexto, _: ModuloId) -> Resultado<()> { caido() }
+    async fn crear_leccion(&self, _: &Contexto, _: ModuloId, _: &NuevaLeccion) -> Resultado<LeccionId> { caido() }
+    async fn eliminar_leccion(&self, _: &Contexto, _: LeccionId) -> Resultado<()> { caido() }
+    async fn crear_evaluacion(&self, _: &Contexto, _: CursoId, _: &NuevaEvaluacion) -> Resultado<EvaluacionId> { caido() }
+    async fn notas(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<NotaAlumno>> { caido() }
+    async fn miembros(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Miembro>> { caido() }
+    async fn asignar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> { caido() }
+    async fn quitar_rol(&self, _: &Contexto, _: TenantId, _: &UsuarioId, _: Rol) -> Resultado<()> { caido() }
+}
+#[async_trait]
 impl Notificador for Caido {
     async fn certificado_emitido(&self, _: &CodigoCertificado, _: &str) -> Resultado<()> { Ok(()) }
 }
 
 fn app() -> axum::Router {
     let c = Arc::new(Caido);
-    let lms = Lms { identidad: c.clone(), catalogo: c.clone(), aprendizaje: c.clone(), evaluaciones: c.clone(), notificador: c };
+    let lms = Lms { identidad: c.clone(), catalogo: c.clone(), aprendizaje: c.clone(), evaluaciones: c.clone(), gestion: c.clone(), notificador: c };
     super::router(lms, vec![])
 }
 
@@ -126,4 +141,25 @@ async fn campos_desconocidos_se_rechazan() {
         .unwrap();
     let (estado, _, _) = llamar(req).await;
     assert!(estado.is_client_error(), "un campo extra como 'rol' no se acepta en silencio");
+}
+
+#[tokio::test]
+async fn gestion_sin_token_pide_sesion() {
+    let (e, _, c) = llamar(get("/v1/instituciones/cartec/panel-docente")).await;
+    assert_eq!((e, c["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("SIN_SESION")));
+    let req = Request::delete("/v1/lecciones/00000000-0000-0000-0000-000000000001").body(Body::empty()).unwrap();
+    let (e, _, _) = llamar(req).await;
+    assert_eq!(e, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn evaluacion_invalida_se_rechaza_antes_del_backend() {
+    let req = Request::post("/v1/cursos/00000000-0000-0000-0000-000000000001/evaluaciones")
+        .header("content-type", "application/json")
+        .header("authorization", "Bearer jwt")
+        .body(Body::from(r#"{"titulo":"Examen","preguntas":[{"enunciado":"¿2+2?","opciones":[{"texto":"4"},{"texto":"5"}]}]}"#))
+        .unwrap();
+    let (e, _, c) = llamar(req).await;
+    assert_eq!(e, StatusCode::BAD_REQUEST, "sin opción correcta: 400 y el backend (caído) ni se entera");
+    assert!(c["mensaje"].as_str().unwrap().contains("correcta"));
 }

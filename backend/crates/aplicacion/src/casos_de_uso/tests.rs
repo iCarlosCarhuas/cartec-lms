@@ -8,8 +8,10 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::*;
+use crate::gestion::PreguntaEntrada;
 use dominio::catalogo::{EstadoCurso, Leccion, Modulo, TipoLeccion};
 use dominio::evaluacion::{OpcionParaRendir, PreguntaParaRendir};
+use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
 use dominio::ids::{ModuloId, TenantId};
 
 #[derive(Default)]
@@ -170,7 +172,14 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
     let reg = Arc::new(Registro::default());
     let f = Arc::new(Falso { reg: reg.clone(), registro_abierto, lecciones, certifica });
     (
-        Lms { identidad: f.clone(), catalogo: f.clone(), aprendizaje: f.clone(), evaluaciones: f.clone(), notificador: f },
+        Lms {
+            identidad: f.clone(),
+            catalogo: f.clone(),
+            aprendizaje: f.clone(),
+            evaluaciones: f.clone(),
+            gestion: Arc::new(FalsoGestion { reg: reg.clone(), roles: vec![Rol::Alumno] }),
+            notificador: f,
+        },
         reg,
     )
 }
@@ -260,4 +269,101 @@ async fn verificar_rechaza_codigos_malformados_sin_consultar() {
         lms.verificar_certificado("A1B2-C3D4-E5F6-0718").await.unwrap_err(),
         ErrorDominio::NoEncontrado("certificado")
     );
+}
+
+// ---------------------------- Gestión ---------------------------------
+
+struct FalsoGestion {
+    reg: Arc<Registro>,
+    roles: Vec<Rol>,
+}
+
+#[async_trait]
+impl RepositorioGestion for FalsoGestion {
+    async fn mi_contexto(&self, _ctx: &Contexto, _slug: &Slug) -> Resultado<MiContexto> {
+        self.reg.anotar("mi_contexto");
+        Ok(MiContexto { tenant: TenantId(Uuid::nil()), institucion: "CARTEC".into(), nombre: Some("Ana".into()), roles: self.roles.clone() })
+    }
+    async fn cursos_gestionados(&self, _ctx: &Contexto, _t: TenantId) -> Resultado<Vec<CursoGestionado>> {
+        self.reg.anotar("cursos_gestionados");
+        Ok(vec![])
+    }
+    async fn crear_modulo(&self, _ctx: &Contexto, _c: CursoId, n: &NuevoModulo) -> Resultado<ModuloId> {
+        self.reg.anotar(format!("crear_modulo:{}", n.titulo));
+        Ok(ModuloId(Uuid::nil()))
+    }
+    async fn eliminar_modulo(&self, _ctx: &Contexto, _m: ModuloId) -> Resultado<()> {
+        Ok(())
+    }
+    async fn crear_leccion(&self, _ctx: &Contexto, _m: ModuloId, n: &NuevaLeccion) -> Resultado<LeccionId> {
+        self.reg.anotar(format!("crear_leccion:{}", n.url_video.clone().unwrap_or_default()));
+        Ok(LeccionId(Uuid::nil()))
+    }
+    async fn eliminar_leccion(&self, _ctx: &Contexto, _l: LeccionId) -> Resultado<()> {
+        Ok(())
+    }
+    async fn crear_evaluacion(&self, _ctx: &Contexto, _c: CursoId, n: &NuevaEvaluacion) -> Resultado<EvaluacionId> {
+        self.reg.anotar(format!("crear_evaluacion:{}", n.preguntas.len()));
+        Ok(EvaluacionId(Uuid::nil()))
+    }
+    async fn notas(&self, _ctx: &Contexto, _c: CursoId) -> Resultado<Vec<NotaAlumno>> {
+        Ok(vec![])
+    }
+    async fn miembros(&self, _ctx: &Contexto, _t: TenantId) -> Resultado<Vec<Miembro>> {
+        Ok(vec![])
+    }
+    async fn asignar_rol(&self, _ctx: &Contexto, _t: TenantId, u: &UsuarioId, r: Rol) -> Resultado<()> {
+        self.reg.anotar(format!("asignar:{u}:{}", r.como_texto()));
+        Ok(())
+    }
+    async fn quitar_rol(&self, _ctx: &Contexto, _t: TenantId, _u: &UsuarioId, _r: Rol) -> Resultado<()> {
+        Ok(())
+    }
+}
+
+fn lms_con_roles(roles: Vec<Rol>) -> (Lms, Arc<Registro>) {
+    let (mut l, reg) = lms(true, 1, false);
+    l.gestion = Arc::new(FalsoGestion { reg: reg.clone(), roles });
+    (l, reg)
+}
+
+#[tokio::test]
+async fn panel_docente_no_consulta_cursos_si_no_ensena() {
+    let (l, reg) = lms_con_roles(vec![Rol::Alumno]);
+    let panel = l.panel_docente(&ctx(), "cartec").await.unwrap();
+    assert!(panel.cursos.is_empty());
+    assert!(!reg.vistas().contains(&"cursos_gestionados".to_string()));
+
+    let (l, reg) = lms_con_roles(vec![Rol::Docente]);
+    l.panel_docente(&ctx(), "cartec").await.unwrap();
+    assert!(reg.vistas().contains(&"cursos_gestionados".to_string()));
+}
+
+#[tokio::test]
+async fn gestion_exige_sesion_y_valida_antes_de_ir_a_la_red() {
+    let (l, reg) = lms_con_roles(vec![Rol::Admin]);
+    assert_eq!(l.crear_modulo(&Contexto::visitante(), CursoId(Uuid::nil()), "Módulo").await, Err(ErrorDominio::SinSesion));
+    assert!(l.asignar_rol(&ctx(), "cartec", "alumno-a", "superusuario").await.is_err());
+    assert!(l.asignar_rol(&ctx(), "cartec", "../etc", "docente").await.is_err());
+    assert!(reg.vistas().is_empty(), "nada llegó al repositorio");
+
+    l.asignar_rol(&ctx(), "cartec", "alumno-a", "docente").await.unwrap();
+    assert!(reg.vistas().contains(&"asignar:alumno-a:docente".to_string()));
+}
+
+#[tokio::test]
+async fn leccion_normaliza_el_enlace_de_youtube() {
+    let (l, reg) = lms_con_roles(vec![Rol::Docente]);
+    l.crear_leccion(&ctx(), ModuloId(Uuid::nil()), "Caída libre", "video", Some(8), "", Some("https://www.youtube.com/watch?v=abc123"))
+        .await
+        .unwrap();
+    assert!(reg.vistas().contains(&"crear_leccion:https://www.youtube.com/embed/abc123".to_string()));
+}
+
+#[tokio::test]
+async fn evaluacion_sin_correcta_no_llega_a_la_base() {
+    let (l, reg) = lms_con_roles(vec![Rol::Docente]);
+    let p = PreguntaEntrada { enunciado: "¿2 + 2?".into(), puntaje: None, opciones: vec![("4".into(), false), ("5".into(), false)] };
+    assert!(l.crear_evaluacion(&ctx(), CursoId(Uuid::nil()), "Examen", None, 60.0, 3, vec![p]).await.is_err());
+    assert!(reg.vistas().is_empty());
 }

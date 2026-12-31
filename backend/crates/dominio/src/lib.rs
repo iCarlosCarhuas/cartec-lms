@@ -8,6 +8,7 @@ pub mod catalogo;
 pub mod certificado;
 pub mod errores;
 pub mod evaluacion;
+pub mod gestion;
 pub mod identidad;
 pub mod ids;
 pub mod institucion;
