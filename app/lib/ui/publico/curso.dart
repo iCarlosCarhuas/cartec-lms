@@ -6,6 +6,7 @@ import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
+import '../alumno/materiales_alumno.dart';
 
 IconData iconoLeccion(String tipo) => switch (tipo) {
       'video' => Icons.play_circle_outline,
@@ -75,7 +76,12 @@ class _PantallaCursoState extends State<PantallaCurso> {
             _encabezado(context, d),
             Contenido(
               child: LayoutBuilder(builder: (context, c) {
-                final temario = _temario(context, d);
+                final temario = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _temario(context, d),
+                  // Solo inscritos (o quien gestiona) piden la lista; la base decide qué ve cada uno.
+                  if (d.inscrito || widget.dep.perfil.puedeEnsenar)
+                    SeccionMaterialesAlumno(dep: widget.dep, cursoId: widget.cursoId, modulos: d.modulos),
+                ]);
                 final lateral = _lateral(context, d);
                 if (c.maxWidth < 880) {
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

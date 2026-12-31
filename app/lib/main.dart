@@ -3,6 +3,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'app.dart';
 import 'datos/api_lms.dart';
+import 'datos/subidor.dart';
 import 'estado/sesion.dart';
 
 Future<void> main() async {
@@ -18,5 +19,5 @@ Future<void> main() async {
   final perfil = PerfilControlador(repo, sesion);
   if (sesion.conectado) await perfil.recargar();
 
-  runApp(AulaCartec(dep: Dependencias(repo: repo, sesion: sesion, perfil: perfil)));
+  runApp(AulaCartec(dep: Dependencias(repo: repo, sesion: sesion, perfil: perfil, subidor: SubidorArchivos())));
 }

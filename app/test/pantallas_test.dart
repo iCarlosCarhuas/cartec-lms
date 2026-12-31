@@ -12,7 +12,7 @@ Future<Dependencias> _dep({String? sesion, MiContexto? contexto}) async {
   final repo = RepoFalso(contexto: contexto);
   final perfil = PerfilControlador(repo, s);
   if (s.conectado) await perfil.recargar();
-  return Dependencias(repo: repo, sesion: s, perfil: perfil);
+  return Dependencias(repo: repo, sesion: s, perfil: perfil, subidor: SubidorFalso());
 }
 
 Future<void> _abrir(WidgetTester t, Dependencias d, {Size tam = const Size(1300, 900)}) async {
@@ -94,7 +94,7 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       final r = crearRutas(d);
       await t.pumpWidget(MaterialApp.router(routerConfig: r));
-      for (final ruta in ['/cursos/c1', '/mi-aprendizaje', '/ensenar', '/cursos']) {
+      for (final ruta in ['/cursos/c1', '/mi-aprendizaje', '/ensenar', '/ensenar/cursos/c1', '/cursos']) {
         r.go(ruta);
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: ruta);
@@ -104,4 +104,31 @@ void main() {
       expect(find.textContaining('Continuar'), findsOneWidget);
     });
   }
+
+  testWidgets('alumno inscrito ve los materiales; docente sube desde el editor', (t) async {
+    final d = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', nombre: 'Ana', roles: ['docente'], puedeEnsenar: true),
+    );
+    t.view.physicalSize = const Size(1300, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    final r = crearRutas(d);
+    await t.pumpWidget(MaterialApp.router(routerConfig: r));
+    r.go('/cursos/c1');
+    await t.pumpAndSettle();
+    expect(find.text('Materiales del curso'), findsOneWidget);
+    expect(find.text('Clase grabada: velocidad'), findsOneWidget);
+
+    r.go('/ensenar/cursos/c1');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Subir material'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Subir material'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Elegir archivo'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('clase.mp4'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'clase'), findsOneWidget, reason: 'el título se propone desde el nombre');
+  });
 }

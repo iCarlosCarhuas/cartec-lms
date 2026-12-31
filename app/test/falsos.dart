@@ -1,5 +1,7 @@
 import 'package:cartec_aula/datos/almacen.dart';
 import 'package:cartec_aula/datos/api_lms.dart';
+import 'package:cartec_aula/datos/subidor.dart';
+import 'package:cartec_aula/dominio/materiales.dart';
 import 'package:cartec_aula/dominio/modelos.dart';
 
 /// Almacén en memoria para pruebas.
@@ -90,5 +92,74 @@ class RepoFalso implements RepositorioLms {
       });
 
   @override
+  Future<List<MaterialCurso>> materiales(String cursoId) async {
+    llamadas.add('materiales:$cursoId');
+    return [
+      MaterialCurso.fromJson({
+        'id': 'mat1', 'leccion_id': 'l1', 'titulo': 'Clase grabada: velocidad', 'nombre_archivo': 'velocidad.mp4',
+        'tipo_mime': 'video/mp4', 'categoria': 'video', 'tamano_bytes': 120 * mib, 'estado': 'listo',
+      }),
+      MaterialCurso.fromJson({
+        'id': 'mat2', 'leccion_id': null, 'titulo': 'Separata de ejercicios', 'nombre_archivo': 'separata.pdf',
+        'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 2 * mib, 'estado': 'listo',
+      }),
+    ];
+  }
+
+  // ---- Subida: un plan configurable para probar el orquestador ----
+  PlanSubida? plan;
+  Map<int, String>? etagsCompletadas;
+  bool cancelada = false;
+
+  @override
+  Future<PlanSubida> prepararSubida(String cursoId,
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? leccionId}) async {
+    llamadas.add('preparar:$tipoMime:$tamanoBytes');
+    return plan!;
+  }
+
+  @override
+  Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros) async {
+    llamadas.add('partes:${numeros.first}-${numeros.last}');
+    return {for (final n in numeros) n: 'https://s3.test/parte/$n'};
+  }
+
+  @override
+  Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}}) async {
+    llamadas.add('completar');
+    etagsCompletadas = etags;
+    return 'listo';
+  }
+
+  @override
+  Future<void> cancelarSubida(String materialId, {String? uploadId}) async {
+    llamadas.add('cancelar');
+    cancelada = true;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName} no se usa en esta prueba');
+}
+
+/// Subidor falso: "envía" al instante y anota qué pedazo se pidió.
+class SubidorFalso implements SubidorArchivos {
+  final envios = <String>[];
+  int fallarEnLaParte = 0;
+  @override
+  bool get disponible => true;
+  @override
+  Future<ArchivoElegido?> elegir({required List<String> extensiones}) async =>
+      const ArchivoElegido(nombre: 'clase.mp4', tamano: 1000);
+  @override
+  Future<String?> enviar(String url, ArchivoElegido archivo,
+      {required int inicio,
+      required int fin,
+      String? tipoContenido,
+      required void Function(int enviados) alProgreso,
+      required Cancelacion cancelacion}) async {
+    if (fallarEnLaParte > 0 && url.endsWith('/parte/$fallarEnLaParte')) throw StateError('red caída');
+    envios.add('$inicio-$fin${tipoContenido == null ? '' : ':$tipoContenido'}');
+    alProgreso(fin - inicio);
+    return '"etag-${envios.length}"';
+  }
 }

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'datos/api_lms.dart';
+import 'datos/subidor.dart';
 import 'estado/sesion.dart';
 import 'tema/tema_cartec.dart';
 import 'ui/admin/panel_admin.dart';
 import 'ui/alumno/evaluacion.dart';
 import 'ui/alumno/leccion.dart';
+import 'ui/alumno/materiales_alumno.dart';
 import 'ui/alumno/mi_aprendizaje.dart';
 import 'ui/docente/constructor_evaluacion.dart';
 import 'ui/docente/editor_curso.dart';
@@ -21,8 +23,9 @@ import 'ui/publico/verificar.dart';
 
 /// Todo lo que las pantallas necesitan, en un solo lugar.
 class Dependencias {
-  const Dependencias({required this.repo, required this.sesion, required this.perfil});
+  const Dependencias({required this.repo, required this.sesion, required this.perfil, required this.subidor});
   final RepositorioLms repo;
+  final SubidorArchivos subidor;
   final SesionControlador sesion;
   final PerfilControlador perfil;
 }
@@ -47,7 +50,7 @@ class _AulaCartecState extends State<AulaCartec> {
 }
 
 GoRouter crearRutas(Dependencias d) {
-  const privadas = ['/mi-aprendizaje', '/lecciones', '/evaluaciones', '/ensenar', '/institucion'];
+  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion'];
 
   return GoRouter(
     // Al entrar, salir o cambiar de rol se reevalúan las redirecciones.
@@ -87,6 +90,15 @@ GoRouter crearRutas(Dependencias d) {
               key: ValueKey(s.pathParameters['id']),
               dep: d,
               leccionId: s.pathParameters['id']!,
+              cursoId: s.uri.queryParameters['curso'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/materiales/:id',
+            builder: (_, s) => PantallaVideo(
+              key: ValueKey(s.pathParameters['id']),
+              dep: d,
+              materialId: s.pathParameters['id']!,
               cursoId: s.uri.queryParameters['curso'] ?? '',
             ),
           ),

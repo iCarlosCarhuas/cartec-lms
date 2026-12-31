@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import '../dominio/materiales.dart';
 import '../dominio/modelos.dart';
 
 /// PUERTO del lado de la app: lo que la UI necesita del backend.
@@ -43,6 +44,16 @@ abstract class RepositorioLms {
   Future<List<Miembro>> miembros();
   Future<void> asignarRol(String usuarioId, String rol);
   Future<void> quitarRol(String usuarioId, String rol);
+
+  // Materiales. La API solo firma URL: el archivo va directo a S3.
+  Future<List<MaterialCurso>> materiales(String cursoId);
+  Future<PlanSubida> prepararSubida(String cursoId,
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? leccionId});
+  Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros);
+  Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}});
+  Future<void> cancelarSubida(String materialId, {String? uploadId});
+  Future<EnlaceMaterial> enlaceMaterial(String materialId);
+  Future<void> eliminarMaterial(String materialId);
 }
 
 /// Tokens que maneja la sesión (ver estado/sesion.dart).
@@ -223,4 +234,48 @@ class ApiLms implements RepositorioLms {
   @override
   Future<void> quitarRol(String usuarioId, String rol) => _pedir(
       'DELETE', '/v1/instituciones/$_inst/miembros/${Uri.encodeComponent(usuarioId)}/roles/${Uri.encodeComponent(rol)}');
+
+  @override
+  Future<List<MaterialCurso>> materiales(String cursoId) async =>
+      _lista(await _pedir('GET', '/v1/cursos/$cursoId/materiales'), MaterialCurso.fromJson);
+
+  @override
+  Future<PlanSubida> prepararSubida(String cursoId,
+          {required String titulo,
+          required String nombreArchivo,
+          required String tipoMime,
+          required int tamanoBytes,
+          String? leccionId}) async =>
+      PlanSubida.fromJson(await _pedir('POST', '/v1/cursos/$cursoId/materiales', cuerpo: {
+        'titulo': titulo.trim(),
+        'nombre_archivo': nombreArchivo,
+        'tipo_mime': tipoMime,
+        'tamano_bytes': tamanoBytes,
+        'leccion_id': leccionId,
+      }) as Map<String, dynamic>);
+
+  @override
+  Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros) async =>
+      urlsDeJson(await _pedir('POST', '/v1/materiales/$materialId/partes', cuerpo: {'upload_id': uploadId, 'numeros': numeros})
+          as List);
+
+  @override
+  Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}}) async {
+    final r = await _pedir('POST', '/v1/materiales/$materialId/completar', cuerpo: {
+      'upload_id': uploadId,
+      'partes': [for (final e in etags.entries) {'numero': e.key, 'etag': e.value}],
+    });
+    return (r as Map<String, dynamic>)['estado'] as String;
+  }
+
+  @override
+  Future<void> cancelarSubida(String materialId, {String? uploadId}) =>
+      _pedir('POST', '/v1/materiales/$materialId/cancelar', cuerpo: {'upload_id': uploadId});
+
+  @override
+  Future<EnlaceMaterial> enlaceMaterial(String materialId) async =>
+      EnlaceMaterial.fromJson(await _pedir('GET', '/v1/materiales/$materialId/enlace') as Map<String, dynamic>);
+
+  @override
+  Future<void> eliminarMaterial(String materialId) => _pedir('DELETE', '/v1/materiales/$materialId');
 }

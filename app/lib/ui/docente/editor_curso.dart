@@ -8,6 +8,7 @@ import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 import '../comunes/texto_leccion.dart';
 import '../publico/curso.dart' show duracion, iconoLeccion;
+import 'materiales_docente.dart';
 
 /// Editor de un curso: módulos, lecciones, evaluaciones y publicación.
 /// Cada cambio se guarda al instante (no hay botón "Guardar todo" que
@@ -169,6 +170,8 @@ class _PantallaEditorCursoState extends State<PantallaEditorCurso> {
                     ]),
                   ),
                 ),
+                const SizedBox(height: Espacio.xxl),
+                SeccionMaterialesDocente(dep: widget.dep, cursoId: widget.cursoId, modulos: d.modulos),
                 const SizedBox(height: Espacio.xxl),
                 EncabezadoSeccion(
                   titulo: 'Evaluaciones',
