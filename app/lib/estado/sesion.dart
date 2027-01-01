@@ -68,8 +68,10 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
   }
 
   /// Los tres pedidos de correo devuelven el mensaje que muestra la app.
-  Future<String> reenviarVerificacion(String email) async =>
-      _mensaje(await _post('/v1/auth/verificacion/reenviar', {'email': email.trim(), 'institucion': Config.institucion}));
+  /// Pide otro enlace de verificación. Exige la contraseña: solo quien ya
+  /// tiene cuenta (y la academia aprobó) puede pedirlo.
+  Future<String> reenviarVerificacion(String email, String contrasena) async => _mensaje(await _post(
+      '/v1/auth/verificacion/reenviar', {'email': email.trim(), 'contrasena': contrasena, 'institucion': Config.institucion}));
 
   Future<String> olvideContrasena(String email) async =>
       _mensaje(await _post('/v1/auth/contrasena/olvide', {'email': email.trim(), 'institucion': Config.institucion}));

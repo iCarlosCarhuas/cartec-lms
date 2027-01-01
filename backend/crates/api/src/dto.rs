@@ -41,6 +41,15 @@ pub struct IngresoIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ReenviarIn {
+    pub email: String,
+    pub contrasena: String,
+    #[serde(default)]
+    pub institucion: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CorreoIn {
     pub email: String,
     /// Institución (slug). Sin ella, la de por defecto de la app.

@@ -29,7 +29,7 @@ impl IntoResponse for ErrorApi {
             ErrorDominio::Conflicto(m) => (StatusCode::CONFLICT, "CONFLICTO", m.clone()),
             ErrorDominio::Regla(r) => {
                 let estado = match r {
-                    ReglaIncumplida::CorreoYaRegistrado => StatusCode::CONFLICT,
+                    ReglaIncumplida::CorreoYaRegistrado | ReglaIncumplida::CorreoYaVerificado => StatusCode::CONFLICT,
                     ReglaIncumplida::CorreoSinVerificar => StatusCode::FORBIDDEN,
                     _ => StatusCode::UNPROCESSABLE_ENTITY,
                 };

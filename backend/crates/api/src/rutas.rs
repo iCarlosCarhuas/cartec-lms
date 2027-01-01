@@ -165,13 +165,12 @@ fn correo_en_camino(mensaje: &str) -> (StatusCode, Json<serde_json::Value>) {
 async fn reenviar_verificacion(
     State(lms): Estado,
     cabeceras: HeaderMap,
-    Json(b): Json<CorreoIn>,
+    Json(b): Json<ReenviarIn>,
 ) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
     let ip = ip_cliente(&cabeceras);
-    lms.reenviar_verificacion(b.institucion.as_deref().unwrap_or(INSTITUCION_POR_DEFECTO), &b.email, ip.as_deref()).await?;
-    Ok(correo_en_camino(
-        "Si la academia registró ese correo y falta verificarlo, te enviamos un enlace nuevo. Revisa también la carpeta de spam.",
-    ))
+    let slug = b.institucion.as_deref().unwrap_or(INSTITUCION_POR_DEFECTO);
+    lms.reenviar_verificacion(slug, &b.email, &b.contrasena, ip.as_deref()).await?;
+    Ok(correo_en_camino("Te enviamos un enlace nuevo. Revisa también la carpeta de spam o promociones."))
 }
 
 async fn olvide_contrasena(

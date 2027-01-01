@@ -41,7 +41,7 @@ Future<void> _escribir(WidgetTester t, String etiqueta, String texto) =>
     t.enterText(find.widgetWithText(TextFormField, etiqueta), texto);
 
 void main() {
-  testWidgets('crear cuenta con verificación: muestra "Verifica tu correo" y el reenvío espera un minuto', (t) async {
+  testWidgets('crear cuenta: "Verifica tu correo" SIN botón de reenviar (no gasta nada por correos no aprobados)', (t) async {
     final pedidos = <String>[];
     final (d, _) = await _dep(
         cliente: _api({
@@ -56,10 +56,34 @@ void main() {
     await t.pump();
     expect(find.text('Verifica tu correo'), findsOneWidget);
     expect(find.textContaining('carla@correo.pe'), findsOneWidget);
-    expect(find.textContaining('Puedes reenviarlo en'), findsOneWidget);
+    expect(find.text('Reenviar el enlace'), findsNothing);
+    expect(find.textContaining('Puedes reenviarlo'), findsNothing);
+    expect(find.textContaining('ahí podrás pedir otro enlace'), findsOneWidget);
     expect(d.sesion.conectado, isFalse, reason: 'sin verificar no hay sesión');
     expect(pedidos.single, contains('"institucion":"cartec"'));
-    await t.pump(const Duration(seconds: 61)); // deja correr el reloj del reenvío
+  });
+
+  testWidgets('ingresar sin verificar: recién ahí aparece "Reenviar el enlace", con la contraseña y un minuto de espera', (t) async {
+    final pedidos = <String>[];
+    final (d, _) = await _dep(
+        cliente: _api({
+      '/v1/auth/ingreso': (403, {'error': 'CORREO_SIN_VERIFICAR', 'mensaje': 'Tu correo todavía no está verificado.'}),
+      '/v1/auth/verificacion/reenviar': (202, {'ok': true, 'mensaje': 'Te enviamos un enlace nuevo.'}),
+    }, pedidos));
+    await _abrir(t, d, '/ingresar');
+    await _escribir(t, 'Correo', 'carla@correo.pe');
+    await _escribir(t, 'Contraseña', 'una frase larga');
+    await t.tap(find.widgetWithText(FilledButton, 'Ingresar'));
+    await t.pumpAndSettle();
+    expect(find.text('Verifica tu correo'), findsOneWidget);
+    expect(pedidos, hasLength(1), reason: 'ingresar no manda ningún correo por sí solo');
+    await t.tap(find.text('Reenviar el enlace'));
+    await t.pump();
+    await t.pump();
+    expect(pedidos.last, allOf(contains('"contrasena":"una frase larga"'), contains('"email":"carla@correo.pe"')));
+    expect(find.text('Te enviamos un enlace nuevo.'), findsOneWidget);
+    expect(find.textContaining('Puedes reenviarlo en'), findsOneWidget);
+    await t.pump(const Duration(seconds: 61));
     await t.pump();
     expect(find.text('Reenviar el enlace'), findsOneWidget);
   });

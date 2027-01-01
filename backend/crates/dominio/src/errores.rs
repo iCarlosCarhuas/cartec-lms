@@ -21,6 +21,7 @@ pub enum ReglaIncumplida {
     CuotaExcedida,
     SubidaIncompleta,
     CorreoSinVerificar,
+    CorreoYaVerificado,
     CorreoYaRegistrado,
     EnlaceVencido,
     PlanInvalido,
@@ -44,6 +45,7 @@ impl ReglaIncumplida {
             Self::CuotaExcedida => "CUOTA_EXCEDIDA",
             Self::SubidaIncompleta => "SUBIDA_INCOMPLETA",
             Self::CorreoSinVerificar => "CORREO_SIN_VERIFICAR",
+            Self::CorreoYaVerificado => "CORREO_YA_VERIFICADO",
             Self::CorreoYaRegistrado => "CORREO_REGISTRADO",
             Self::EnlaceVencido => "ENLACE_VENCIDO",
             Self::PlanInvalido => "PLAN_INVALIDO",
@@ -66,7 +68,10 @@ impl ReglaIncumplida {
             Self::ArchivoDemasiadoGrande => "El archivo pesa más de lo permitido para su tipo.",
             Self::CuotaExcedida => "La academia llegó a su límite de almacenamiento. Borra materiales viejos o pide más espacio.",
             Self::SubidaIncompleta => "El archivo no llegó completo. Vuelve a subirlo.",
-            Self::CorreoSinVerificar => "Tu correo todavía no está verificado. Te enviamos un enlace: ábrelo y luego vuelve a ingresar.",
+            Self::CorreoSinVerificar => {
+                "Tu correo todavía no está verificado. Abre el enlace que te enviamos al crear tu cuenta, o pide uno nuevo."
+            }
+            Self::CorreoYaVerificado => "Tu correo ya está verificado. Ingresa con tu contraseña.",
             Self::CorreoYaRegistrado => "Ese correo ya tiene una cuenta. Ingresa con él o recupera tu contraseña.",
             Self::EnlaceVencido => "El enlace venció o ya se usó. Pide uno nuevo.",
             Self::PlanInvalido => "Ese plan no existe o está desactivado. Elige otro.",
@@ -91,6 +96,7 @@ impl ReglaIncumplida {
             Self::CuotaExcedida,
             Self::SubidaIncompleta,
             Self::CorreoSinVerificar,
+            Self::CorreoYaVerificado,
             Self::CorreoYaRegistrado,
             Self::EnlaceVencido,
             Self::PlanInvalido,

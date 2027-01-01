@@ -129,7 +129,9 @@ impl ClienteAmplify {
         Ok(Some(Sesion { sesion, acceso, acceso_expira_en_seg: VIDA_ACCESO_SEG, nombre }))
     }
 
-    async fn iniciar(&self, credenciales: &Credenciales, reenviar_si_falta_verificar: bool) -> Resultado<Sesion> {
+    /// Nunca manda correos: si falta verificar, solo lo dice. El reenvío
+    /// lo decide el caso de uso (y solo para correos de la academia).
+    async fn iniciar(&self, credenciales: &Credenciales) -> Resultado<Sesion> {
         let resp = self
             .auth(Method::POST, "sign-in/email")
             .json(&json!({ "email": credenciales.email.as_str(), "password": credenciales.contrasena.revelar() }))
@@ -143,15 +145,7 @@ impl ClienteAmplify {
             let codigo = codigo_auth(&cuerpo);
             tracing::warn!(estado = estado.as_u16(), codigo = %codigo, "sign-in rechazado");
             return Err(match (estado, codigo.as_str()) {
-                (_, "EMAIL_NOT_VERIFIED") => {
-                    if reenviar_si_falta_verificar {
-                        // Un enlace nuevo que vuelve a nuestra pantalla de ingreso.
-                        if let Err(e) = self.reenviar_verificacion(&credenciales.email).await {
-                            tracing::warn!(error = %e, "no pude reenviar la verificación");
-                        }
-                    }
-                    ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar)
-                }
+                (_, "EMAIL_NOT_VERIFIED") => ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar),
                 (StatusCode::TOO_MANY_REQUESTS, _) => ErrorDominio::DemasiadosIntentos,
                 (StatusCode::UNAUTHORIZED | StatusCode::BAD_REQUEST, _) => ErrorDominio::CredencialesInvalidas,
                 (_, c) if c.starts_with("INVALID_EMAIL") || c.starts_with("INVALID_PASSWORD") => ErrorDominio::CredencialesInvalidas,
@@ -210,8 +204,8 @@ impl ProveedorIdentidad for ClienteAmplify {
             return Ok(Registro::ConSesion(sesion));
         }
         // Sin cookie: o pide verificar el correo (ya mandó el enlace), o no
-        // abre sesión al registrarse. Probamos ingresar sin reenviar nada.
-        match self.iniciar(credenciales, false).await {
+        // abre sesión al registrarse. Probamos ingresar (no manda correos).
+        match self.iniciar(credenciales).await {
             Ok(mut sesion) => {
                 sesion.nombre.get_or_insert_with(|| nombre.clone());
                 Ok(Registro::ConSesion(sesion))
@@ -222,7 +216,7 @@ impl ProveedorIdentidad for ClienteAmplify {
     }
 
     async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<Sesion> {
-        self.iniciar(credenciales, true).await
+        self.iniciar(credenciales).await
     }
 
     async fn reenviar_verificacion(&self, email: &Email) -> Resultado<()> {

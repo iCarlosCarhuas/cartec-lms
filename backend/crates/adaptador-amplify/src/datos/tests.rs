@@ -152,9 +152,10 @@ fn ana() -> Credenciales {
 }
 
 /// Correo sin verificar: no es "contraseña mala" ni "inicia sesión".
-/// La API manda un enlace nuevo que vuelve a nuestra pantalla de ingreso.
+/// Ingresar sin verificar NO manda correo: solo avisa. El reenvío es otro
+/// paso, que exige contraseña correcta y correo de la academia.
 #[tokio::test]
-async fn ingreso_sin_verificar_reenvia_el_enlace() {
+async fn ingreso_sin_verificar_avisa_sin_mandar_correo() {
     let s = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/auth/sign-in/email"))
@@ -167,11 +168,22 @@ async fn ingreso_sin_verificar_reenvia_el_enlace() {
         .and(header("origin", "http://localhost:8081"))
         .and(body_partial_json(json!({"email": "ana@cartec.pe", "callbackURL": "http://localhost:8081/ingresar?verificado=1"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": true})))
-        .expect(1)
+        .expect(0)
         .mount(&s)
         .await;
     let c = cliente(&s).await;
     assert_eq!(c.ingresar(&ana()).await.unwrap_err(), ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar));
+    // El enlace sí vuelve a nuestra pantalla de ingreso cuando se pide.
+    let otro = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/send-verification-email"))
+        .and(header("x-amplifygen3-locale", "es"))
+        .and(body_partial_json(json!({"email": "ana@cartec.pe", "callbackURL": "http://localhost:8081/ingresar?verificado=1"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": true})))
+        .expect(1)
+        .mount(&otro)
+        .await;
+    cliente(&otro).await.reenviar_verificacion(&Email::parse("ana@cartec.pe").unwrap()).await.unwrap();
 }
 
 /// Con verificación obligatoria el registro no trae sesión: la cuenta

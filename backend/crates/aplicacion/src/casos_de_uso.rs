@@ -13,7 +13,7 @@ use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registr
 use dominio::ids::{CategoriaId, CursoId, EvaluacionId, InscripcionId, LeccionId, OpcionId, PreguntaId};
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
-use dominio::{ErrorDominio, Resultado};
+use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
 use crate::puertos::*;
 
@@ -131,21 +131,38 @@ impl Lms {
         Ok(())
     }
 
-    /// Reenviar la verificación y "olvidé mi contraseña": solo llaman a
-    /// Auth (y gastan un correo) si el correo es de la academia. La
-    /// respuesta es la misma en los dos casos.
-    pub async fn reenviar_verificacion(&self, slug: &str, email: &str, ip: Option<&str>) -> Resultado<()> {
-        let (slug, email) = (Slug::parse(slug)?, Email::parse(email)?);
-        self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;
-        if self.acceso.correo_autorizado(&slug, &email).await? {
-            self.identidad.reenviar_verificacion(&email).await?;
-            tracing::info!(institucion = slug.as_str(), "verificación reenviada por Auth");
-        } else {
-            tracing::info!(institucion = slug.as_str(), "reenvío de un correo no autorizado (sin llamar a Auth)");
+    /// Reenviar el enlace de verificación. Solo existe para quien ya
+    /// tiene cuenta: pide el correo Y la contraseña, Auth comprueba la
+    /// contraseña primero, y solo si está bien y falta verificar, y el
+    /// correo es de la academia, pedimos el correo. Un correo no aprobado
+    /// nunca tiene cuenta, así que por aquí no gasta nada.
+    pub async fn reenviar_verificacion(&self, slug: &str, email: &str, contrasena: &str, ip: Option<&str>) -> Resultado<()> {
+        let slug = Slug::parse(slug)?;
+        let credenciales = Credenciales::parse(email, contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
+        self.limitar("correo", ip, &credenciales.email, LIMITE_CORREOS).await?;
+        match self.identidad.ingresar(&credenciales).await {
+            // Ya estaba verificado: no hace falta ningún correo.
+            Ok(sesion) => {
+                if let Err(e) = self.identidad.salir(&sesion.sesion).await {
+                    tracing::warn!(error = %e, "no pude cerrar la sesión de prueba");
+                }
+                Err(ErrorDominio::Regla(ReglaIncumplida::CorreoYaVerificado))
+            }
+            Err(ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar)) => {
+                if self.acceso.correo_autorizado(&slug, &credenciales.email).await? {
+                    self.identidad.reenviar_verificacion(&credenciales.email).await?;
+                    tracing::info!(institucion = slug.as_str(), "verificación reenviada por Auth");
+                } else {
+                    tracing::info!(institucion = slug.as_str(), "cuenta sin verificar de un correo no autorizado: no se reenvía");
+                }
+                Ok(())
+            }
+            Err(e) => Err(e),
         }
-        Ok(())
     }
 
+    /// "Olvidé mi contraseña": solo llama a Auth (y gasta un correo) si el
+    /// correo es de la academia. La respuesta es la misma en los dos casos.
     pub async fn pedir_restablecer(&self, slug: &str, email: &str, ip: Option<&str>) -> Resultado<()> {
         let (slug, email) = (Slug::parse(slug)?, Email::parse(email)?);
         self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;

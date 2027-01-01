@@ -67,6 +67,10 @@ impl ProveedorIdentidad for Falso {
         if c.email.as_str().starts_with("ok") || c.email.as_str().starts_with("pendiente") {
             return Ok(sesion_falsa());
         }
+        // Contraseña correcta pero correo sin verificar.
+        if c.contrasena.revelar() == "clave-correcta" {
+            return Err(ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar));
+        }
         Err(ErrorDominio::CredencialesInvalidas)
     }
     async fn reenviar_verificacion(&self, e: &Email) -> Resultado<()> {
@@ -368,7 +372,7 @@ async fn dashboard_valida_antes_de_llamar_a_la_base() {
 #[tokio::test]
 async fn recuperar_y_reenviar_validan_el_correo_y_el_token() {
     let (lms, reg) = lms(true, 1, false);
-    lms.reenviar_verificacion("cartec", " Ana@Cartec.pe ", None).await.unwrap();
+    lms.reenviar_verificacion("cartec", " Ana@Cartec.pe ", "clave-correcta", None).await.unwrap();
     lms.pedir_restablecer("cartec", "ana@cartec.pe", None).await.unwrap();
     assert!(matches!(lms.pedir_restablecer("cartec", "no-es-correo", None).await.unwrap_err(), ErrorDominio::Validacion(_)));
     assert_eq!(lms.restablecer("tok\r\nmalo", "una-clave-larga").await.unwrap_err(), ErrorDominio::Regla(ReglaIncumplida::EnlaceVencido));
@@ -376,7 +380,14 @@ async fn recuperar_y_reenviar_validan_el_correo_y_el_token() {
     lms.restablecer("tok123", "una-clave-larga").await.unwrap();
     assert_eq!(
         reg.vistas(),
-        vec!["autorizado?:ana@cartec.pe", "reenviar:ana@cartec.pe", "autorizado?:ana@cartec.pe", "olvide:ana@cartec.pe", "restablecer"]
+        vec![
+            "ingresar",
+            "autorizado?:ana@cartec.pe",
+            "reenviar:ana@cartec.pe",
+            "autorizado?:ana@cartec.pe",
+            "olvide:ana@cartec.pe",
+            "restablecer"
+        ]
     );
 }
 
@@ -388,9 +399,23 @@ async fn correo_no_autorizado_no_crea_cuenta() {
     assert!(matches!(r, dominio::identidad::Registro::VerificarCorreo));
     assert_eq!(reg.vistas(), vec!["autorizado?:intruso@correo.pe"], "no debe llamar a Amplify Auth");
     // Tampoco gasta un correo al pedir reenvío o recuperar la contraseña.
-    lms.reenviar_verificacion("cartec", "intruso@correo.pe", Some("1.1.1.1")).await.unwrap();
     lms.pedir_restablecer("cartec", "intruso@correo.pe", Some("1.1.1.1")).await.unwrap();
     assert!(!reg.vistas().iter().any(|v| v.starts_with("reenviar") || v.starts_with("olvide")));
+}
+
+#[tokio::test]
+async fn reenviar_exige_la_contrasena_y_un_correo_de_la_academia() {
+    let (lms, reg) = lms(true, 1, false);
+    // Sin la contraseña correcta no se manda nada (un bot no la tiene).
+    let e = lms.reenviar_verificacion("cartec", "ana@cartec.pe", "adivinando", None).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::CredencialesInvalidas);
+    // Con contraseña correcta pero un correo que la academia no aprobó
+    // (por ejemplo, una cuenta vieja): tampoco.
+    lms.reenviar_verificacion("cartec", "intruso@correo.pe", "clave-correcta", None).await.unwrap();
+    // Ya verificado: no hace falta ningún correo.
+    let e = lms.reenviar_verificacion("cartec", "ok@cartec.pe", "una-clave-larga", None).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::Regla(ReglaIncumplida::CorreoYaVerificado));
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("reenviar")), "{:?}", reg.vistas());
 }
 
 #[tokio::test]

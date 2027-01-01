@@ -46,10 +46,14 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   _Vista _vista = _Vista.formulario;
   String _mensajeVista = '';
 
-  // Reenviar el enlace: Auth manda como mucho uno por minuto.
+  // Reenviar el enlace: solo después de ingresar con la contraseña correcta
+  // (la API lo vuelve a comprobar). Tras el registro NO hay botón: ahí no
+  // sabemos si el correo es de la academia y no gastamos nada por él.
+  // Auth manda como mucho uno por minuto.
   Timer? _reloj;
   int _espera = 0;
   String? _avisoReenvio;
+  String? _claveReenvio;
 
   @override
   void dispose() {
@@ -65,6 +69,7 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         _mensajeVista = mensaje;
         _error = null;
         _avisoReenvio = null;
+        _claveReenvio = null;
       });
 
   void _esperar(int segundos) {
@@ -80,7 +85,7 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   Future<void> _reenviar() async {
     setState(() => _avisoReenvio = null);
     try {
-      final m = await widget.dep.sesion.reenviarVerificacion(_email.text);
+      final m = await widget.dep.sesion.reenviarVerificacion(_email.text, _claveReenvio!);
       setState(() => _avisoReenvio = m);
       _esperar(60);
     } on ErrorLms catch (e) {
@@ -117,7 +122,6 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         final verificar = await s.registrar(_nombre.text, _email.text, _clave.text, recordar: _recordar);
         if (verificar) {
           TextInput.finishAutofillContext();
-          _esperar(60);
           _mostrar(_Vista.revisaCorreo,
               'Si la academia registró ${_email.text.trim()}, te enviamos un enlace. Ábrelo para activar tu cuenta y después ingresa aquí. '
               'Si no te llega en unos minutos, pide a la academia que registre tu correo (se hace después de tu pago).');
@@ -131,9 +135,10 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
     } on ErrorLms catch (e) {
       switch (e.codigo) {
         case 'CORREO_SIN_VERIFICAR':
-          _esperar(60);
+          final clave = _clave.text;
           _mostrar(_Vista.revisaCorreo,
-              'Tu correo todavía no está verificado. Te enviamos un enlace nuevo a ${_email.text.trim()}: ábrelo y vuelve a ingresar.');
+              'Tu correo todavía no está verificado. Abre el enlace que te enviamos a ${_email.text.trim()} al crear tu cuenta, o pide uno nuevo.');
+          setState(() => _claveReenvio = clave);
         case 'ACCESO_NO_AUTORIZADO' || 'ACCESO_REVOCADO' || 'SUSCRIPCION_VENCIDA':
           _mostrar(_Vista.sinAcceso, e.mensaje);
         case 'CORREO_REGISTRADO':
@@ -174,11 +179,15 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         const Text('El correo llega de "CARTEC Aula Virtual". Si no lo ves en unos minutos, revisa la carpeta de spam o promociones.',
             textAlign: TextAlign.center, style: TextStyle(color: ColoresCartec.gris)),
         const SizedBox(height: Espacio.xl),
-        OutlinedButton.icon(
-          onPressed: _espera > 0 ? null : _reenviar,
-          icon: const Icon(Icons.refresh),
-          label: Text(_espera > 0 ? 'Puedes reenviarlo en $_espera s' : 'Reenviar el enlace'),
-        ),
+        if (_claveReenvio != null)
+          OutlinedButton.icon(
+            onPressed: _espera > 0 ? null : _reenviar,
+            icon: const Icon(Icons.refresh),
+            label: Text(_espera > 0 ? 'Puedes reenviarlo en $_espera s' : 'Reenviar el enlace'),
+          )
+        else
+          const Text('¿No te llegó? Cuando la academia haya registrado tu correo, ingresa con tu correo y contraseña: ahí podrás pedir otro enlace.',
+              textAlign: TextAlign.center, style: TextStyle(color: ColoresCartec.gris)),
         if (_avisoReenvio != null) ...[
           const SizedBox(height: Espacio.s),
           Text(_avisoReenvio!, textAlign: TextAlign.center, style: const TextStyle(color: ColoresCartec.gris)),
