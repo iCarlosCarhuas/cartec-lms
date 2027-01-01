@@ -96,5 +96,15 @@ do $$ begin
   assert (select count(*) from public.bitacora where entidad = 'materiales') >= 3, 'bitácora registra altas y cambios de estado';
 end $$;
 
+-- gestiono_curso: el docente sí, el alumno no (así la API decide quién baja el original).
+reset role; set request.jwt.claims = '{"sub":"ejemplo-docente-cartec"}'; set role authenticated;
+do $$ begin
+  assert public.gestiono_curso((select curso_id from public.materiales limit 1)), 'el docente gestiona';
+end $$;
+reset role; set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
+do $$ begin
+  assert not public.gestiono_curso((select curso_id from public.materiales limit 1)), 'el alumno no';
+end $$;
+
 reset role;
 \echo 'Pruebas de materiales pasaron'

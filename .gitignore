@@ -11,3 +11,6 @@ samconfig.toml
 .env
 *.log
 .DS_Store
+functions/convertidor/build/
+__pycache__/
+.pytest_cache/

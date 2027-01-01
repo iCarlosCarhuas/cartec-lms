@@ -772,15 +772,78 @@ impl From<Material> for MaterialOut {
 
 #[derive(Serialize)]
 pub struct EnlaceOut {
-    pub url: String,
+    /// original | paginas | hls | preparando
+    pub modo: &'static str,
+    /// Solo en modo original.
+    pub url: Option<String>,
     pub expira_en_seg: u64,
+    pub paginas: Option<Vec<PaginaOut>>,
+    /// Ruta de la API (relativa) con el pase: /v1/materiales/{id}/hls.m3u8?pase=…
+    pub hls: Option<String>,
+    /// Solo para quien gestiona el curso.
+    pub original: Option<String>,
+    pub aviso: Option<String>,
     pub material: MaterialOut,
     pub marca_agua: String,
 }
 
+#[derive(Serialize)]
+pub struct PaginaOut {
+    pub ancho: u32,
+    pub alto: u32,
+    pub mosaicos: Vec<MosaicoOut>,
+}
+
+#[derive(Serialize)]
+pub struct MosaicoOut {
+    pub url: String,
+    pub x: u32,
+    pub y: u32,
+    pub ancho: u32,
+    pub alto: u32,
+}
+
 impl From<EnlaceMaterial> for EnlaceOut {
     fn from(e: EnlaceMaterial) -> Self {
-        Self { url: e.url, expira_en_seg: e.expira_en_seg, material: e.material.into(), marca_agua: e.marca_agua }
+        use aplicacion::VistaMaterial as V;
+        let id = e.material.id.0;
+        let (modo, url, expira_en_seg, paginas, hls) = match e.vista {
+            V::Original { url, expira_en_seg } => ("original", Some(url), expira_en_seg, None, None),
+            V::Paginas(p) => (
+                "paginas",
+                None,
+                600,
+                Some(
+                    p.into_iter()
+                        .map(|p| PaginaOut {
+                            ancho: p.ancho,
+                            alto: p.alto,
+                            mosaicos: p
+                                .mosaicos
+                                .into_iter()
+                                .map(|m| MosaicoOut { url: m.url, x: m.x, y: m.y, ancho: m.ancho, alto: m.alto })
+                                .collect(),
+                        })
+                        .collect(),
+                ),
+                None,
+            ),
+            V::Hls { pase, expira_en_seg } => {
+                ("hls", None, expira_en_seg, None, Some(format!("/v1/materiales/{id}/hls.m3u8?pase={}", aplicacion::pase_en_url(&pase))))
+            }
+            V::Preparando => ("preparando", None, 0, None, None),
+        };
+        Self {
+            modo,
+            url,
+            expira_en_seg,
+            paginas,
+            hls,
+            original: e.original,
+            aviso: e.aviso,
+            material: e.material.into(),
+            marca_agua: e.marca_agua,
+        }
     }
 }
 

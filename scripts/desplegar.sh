@@ -171,6 +171,15 @@ fi
 echo "==> 3/5 Compilando la API Rust para Lambda (arm64)"
 (cd backend && cargo lambda build --release --arm64 --bin api)
 
+echo "    Empaquetando el convertidor de materiales (Python, arm64)"
+# Ruedas ya compiladas para Lambda arm64 (no compila nada aquí). Versiones
+# fijas en functions/convertidor/requirements.txt.
+rm -rf functions/convertidor/build && mkdir -p functions/convertidor/build
+python3 -m pip install --quiet --disable-pip-version-check --no-compile --target functions/convertidor/build \
+  --platform manylinux2014_aarch64 --implementation cp --python-version 3.12 --only-binary=:all: \
+  -r functions/convertidor/requirements.txt
+cp functions/convertidor/convertir.py functions/convertidor/build/
+
 echo "==> 4/5 Desplegando la Lambda"
 (cd functions && sam deploy --template-file template.yaml --stack-name "cartec-lms-api-$ENTORNO" \
    --region "$REGION" --resolve-s3 --capabilities CAPABILITY_NAMED_IAM \

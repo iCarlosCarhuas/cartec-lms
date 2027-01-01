@@ -82,6 +82,37 @@ Resources:
           AllowMethods: [GET, POST, DELETE]   # los archivos NO pasan por aquí: van directo a S3
           MaxAge: 600
 
+  # Convierte cada PDF en mosaicos y cada MP4 en HLS cifrado al terminar
+  # de subirse (lo dispara S3; ver infra/almacenamiento.yaml). Usa el MISMO
+  # rol y el MISMO grupo de logs que la API: ese rol ya puede leer y
+  # escribir solo bajo t/ del bucket, así no hace falta otro permiso IAM.
+  Convertidor:
+    Type: AWS::Serverless::Function
+    Condition: ConMateriales
+    Properties:
+      FunctionName: !Sub cartec-lms-convertir-${Entorno}
+      CodeUri: convertidor/build/
+      Handler: convertir.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 2048                # ffmpeg y pdfium van más rápido con más CPU
+      Timeout: 900                    # máximo de Lambda: videos largos se cortan sin recomprimir
+      EphemeralStorage: { Size: 4096 }  # el video original y sus trozos en /tmp
+      LoggingConfig:
+        LogGroup: !Ref LogsApi
+        LogFormat: JSON
+      Role: !If [CrearRol, !GetAtt RolApi.Arn, !Ref RolLambdaArn]
+
+  PermisoS3Convertidor:
+    Type: AWS::Lambda::Permission
+    Condition: ConMateriales
+    Properties:
+      FunctionName: !Ref Convertidor
+      Action: lambda:InvokeFunction
+      Principal: s3.amazonaws.com
+      SourceArn: !Sub arn:aws:s3:::${MaterialesBucket}
+      SourceAccount: !Ref AWS::AccountId
+
   RolApi:
     Type: AWS::IAM::Role
     Condition: CrearRol               # solo si no te pasaron un rol hecho (despliegue a mano)
@@ -141,3 +172,6 @@ Outputs:
     Value: !GetAtt ApiLmsUrl.FunctionUrl
   FunctionName:
     Value: !Ref ApiLms
+  ConvertidorArn:
+    Condition: ConMateriales
+    Value: !GetAtt Convertidor.Arn

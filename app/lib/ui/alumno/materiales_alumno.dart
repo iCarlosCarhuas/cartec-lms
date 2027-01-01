@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app.dart';
+import '../../config.dart';
 import '../../dominio/materiales.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
@@ -13,6 +14,8 @@ import '../comunes/estados.dart';
 import '../comunes/marca_agua.dart';
 import '../comunes/visor_pdf.dart';
 import '../comunes/piezas.dart';
+import '../comunes/reproductor_hls.dart';
+import '../comunes/visor_paginas.dart';
 import '../docente/materiales_docente.dart' show iconoMaterial;
 
 /// Lista de materiales del curso para el alumno inscrito. La base solo le
@@ -34,7 +37,9 @@ class SeccionMaterialesAlumno extends StatelessWidget {
     }
     try {
       final e = await dep.repo.enlaceMaterial(m.id);
-      await launchUrl(Uri.parse(e.url), mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank');
+      final url = e.url ?? e.original;
+      if (url == null) throw const ErrorLms(409, 'PREPARANDO', 'Este material se está preparando. Vuelve en unos minutos.');
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank');
     } catch (e) {
       if (context.mounted) avisar(context, e);
     }
@@ -96,13 +101,28 @@ class _PantallaVideoState extends State<PantallaVideo> {
 
   Widget _contenido(EnlaceMaterial e) {
     final m = e.material;
+    switch (e.modo) {
+      case ModoMaterial.paginas:
+        return VisorPaginas(paginas: e.paginas, marcaAgua: e.marcaAgua);
+      case ModoMaterial.hls:
+        return ReproductorHls(url: '${Config.apiUrl}${e.hls}', marcaAgua: e.marcaAgua);
+      case ModoMaterial.preparando:
+        return const EstadoVacio(
+          icono: Icons.hourglass_top_outlined,
+          titulo: 'Se está preparando',
+          mensaje: 'La academia acaba de subir este material. Vuelve a abrirlo en unos minutos.',
+        );
+      case ModoMaterial.original:
+        break;
+    }
+    final url = e.url!;
     final Widget vista;
     if (m.esVideo) {
-      return ReproductorVideo(url: e.url, marcaAgua: e.marcaAgua);
+      return ReproductorVideo(url: url, marcaAgua: e.marcaAgua);
     } else if (m.tipoMime == 'application/pdf') {
-      vista = VisorPdf(url: e.url, titulo: m.titulo);
+      vista = VisorPdf(url: url, titulo: m.titulo);
     } else if (m.categoria == 'imagen') {
-      vista = Image.network(e.url, webHtmlElementStrategy: WebHtmlElementStrategy.prefer, fit: BoxFit.contain);
+      vista = Image.network(url, fit: BoxFit.contain);
     } else {
       return const EstadoVacio(icono: Icons.description_outlined, titulo: 'Este material se descarga desde el curso');
     }
@@ -127,6 +147,25 @@ class _PantallaVideoState extends State<PantallaVideo> {
               const SizedBox(height: Espacio.s),
               const Text('Material de uso personal. Lleva tu nombre y correo: no lo compartas.',
                   style: TextStyle(color: ColoresCartec.gris)),
+              if (e.aviso != null || e.original != null) ...[
+                const SizedBox(height: Espacio.m),
+                // Solo lo ve quien gestiona el curso.
+                Card(
+                  color: ColoresCartec.crema,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Espacio.m),
+                    child: Wrap(spacing: Espacio.m, runSpacing: Espacio.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text(e.aviso ?? 'Los alumnos ven esta versión protegida; el archivo original solo lo bajan docentes y admins.'),
+                      if (e.original != null)
+                        OutlinedButton.icon(
+                          onPressed: () => launchUrl(Uri.parse(e.original!), webOnlyWindowName: '_blank'),
+                          icon: const Icon(Icons.download_outlined),
+                          label: const Text('Bajar el original'),
+                        ),
+                    ]),
+                  ),
+                ),
+              ],
               const SizedBox(height: Espacio.l),
               _contenido(e),
             ]),

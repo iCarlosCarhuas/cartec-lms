@@ -667,6 +667,7 @@ impl RepositorioMateriales for FalsosMateriales {
         Ok(vec![])
     }
     async fn uno(&self, _: &Contexto, id: MaterialId) -> Resultado<Material> {
+        let categoria = *self.categoria.lock().unwrap();
         Ok(Material {
             id,
             curso: CursoId(Uuid::nil()),
@@ -674,10 +675,14 @@ impl RepositorioMateriales for FalsosMateriales {
             titulo: "Clase".into(),
             nombre_archivo: "clase.mp4".into(),
             tipo_mime: "video/mp4".into(),
-            categoria: *self.categoria.lock().unwrap(),
+            categoria,
             tamano_bytes: *self.tamano.lock().unwrap(),
             estado: *self.estado.lock().unwrap(),
-            clave: Self::clave(),
+            clave: if categoria == Categoria::Documento {
+                ClaveObjeto::parse(&format!("t/{U}/c/{U}/{U}.pdf")).unwrap()
+            } else {
+                Self::clave()
+            },
         })
     }
     async fn marcar_subido(&self, _: &Contexto, _: MaterialId, real: u64, _: &str) -> Resultado<EstadoMaterial> {
@@ -703,15 +708,27 @@ impl RepositorioMateriales for FalsosMateriales {
 struct FalsoAlmacen {
     reg: Arc<Registro>,
     tamano_real: Mutex<Option<u64>>,
+    /// manifest.json que "escribió" el convertidor.
+    manifest: Mutex<Option<Vec<u8>>>,
 }
 impl FalsoAlmacen {
     fn new(reg: Arc<Registro>) -> Self {
-        Self { reg, tamano_real: Mutex::new(None) }
+        Self { reg, tamano_real: Mutex::new(None), manifest: Mutex::new(None) }
     }
 }
 
 #[async_trait]
 impl AlmacenArchivos for FalsoAlmacen {
+    async fn leer(&self, clave: &str) -> Resultado<Option<Vec<u8>>> {
+        self.reg.anotar(format!("leer:{}", clave.rsplit('/').next().unwrap_or_default()));
+        Ok(if clave.ends_with("manifest.json") { self.manifest.lock().unwrap().clone() } else { None })
+    }
+    fn url_derivado(&self, clave: &str, _v: u64) -> Resultado<String> {
+        Ok(format!("https://cf/{clave}?firmado"))
+    }
+    fn firmar_pase(&self, texto: &str, v: u64) -> Resultado<String> {
+        Ok(format!("{texto}.{v}.FIRMA"))
+    }
     async fn url_subida(&self, c: &ClaveObjeto, _: &str, _: u64, _: u64) -> Resultado<String> {
         self.reg.anotar("url_subida");
         Ok(format!("https://s3.test/{c}?firma"))
@@ -785,7 +802,9 @@ async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
     *almacen.tamano_real.lock().unwrap() = Some(tam);
     assert_eq!(l.completar_subida(&ctx(), id, None, vec![]).await, Ok(EstadoMaterial::Listo));
     let e = l.enlace_material(&ctx(), id).await.unwrap();
-    assert_eq!(e.expira_en_seg, 3 * 3600);
+    // Recién subido, el alumno no recibe el MP4: espera la versión HLS.
+    assert_eq!(e.vista, crate::VistaMaterial::Preparando);
+    assert_eq!(e.original, None, "el alumno nunca recibe el original");
     // La base registró la apertura y dio la marca de agua antes de firmar.
     assert!(e.marca_agua.contains("ana@cartec.pe"));
     assert!(reg.vistas().contains(&"abrir".to_string()), "registra la apertura");
@@ -836,4 +855,26 @@ async fn con_doble_factor_el_acceso_se_revisa_recien_en_el_segundo_paso() {
         matches!(lms.activar_doble_factor("s=1", "corta").await.unwrap_err(), ErrorDominio::CredencialesInvalidas),
         "una contraseña que no cumple ni llega a Auth"
     );
+}
+
+#[tokio::test]
+async fn pdf_convertido_llega_en_mosaicos_y_video_con_pase() {
+    let (l, _, almacen) = lms_materiales();
+    let (id, _) = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Guía", "g.pdf", "application/pdf", MIB).await.unwrap();
+    *almacen.tamano_real.lock().unwrap() = Some(MIB);
+    let _ = l.completar_subida(&ctx(), id, None, vec![]).await;
+    let m = l.materiales.uno(&ctx(), id).await.unwrap();
+    let c = m.clave.carpeta_derivados();
+    *almacen.manifest.lock().unwrap() = Some(
+        format!(r#"{{"estado":"listo","tipo":"paginas","paginas":[{{"ancho":1400,"alto":1980,"mosaicos":[{{"clave":"{c}pag/a.jpg","x":0,"y":0,"ancho":700,"alto":990}}]}}]}}"#)
+            .into_bytes(),
+    );
+    let e = l.enlace_material(&ctx(), id).await.unwrap();
+    let crate::VistaMaterial::Paginas(p) = e.vista else { panic!("debía dar páginas") };
+    assert!(p[0].mosaicos[0].url.ends_with("pag/a.jpg?firmado"));
+    assert_eq!(e.original, None);
+
+    *almacen.manifest.lock().unwrap() = Some(br#"{"estado":"error","motivo":"PDF roto"}"#.to_vec());
+    let e = l.enlace_material(&ctx(), id).await.unwrap();
+    assert!(matches!(e.vista, crate::VistaMaterial::Original { .. }), "si falla, el original con marca de agua como antes");
 }

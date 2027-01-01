@@ -74,6 +74,35 @@ class RepoFalso implements RepositorioLms {
   @override
   Future<List<FilaReporte>> reporte() async => [];
 
+  /// Lo que devuelve /enlace (modo paginas, hls, preparando u original).
+  Map<String, dynamic>? enlace;
+
+  @override
+  Future<EnlaceMaterial> enlaceMaterial(String materialId) async {
+    llamadas.add('enlace:$materialId');
+    return EnlaceMaterial.fromJson(enlace ??
+        {
+          'modo': 'paginas',
+          'expira_en_seg': 600,
+          'paginas': [
+            {
+              'ancho': 1400,
+              'alto': 1980,
+              'mosaicos': [
+                {'url': 'https://cf.test/p1-00.jpg', 'x': 0, 'y': 0, 'ancho': 700, 'alto': 990},
+                {'url': 'https://cf.test/p1-01.jpg', 'x': 700, 'y': 0, 'ancho': 700, 'alto': 990},
+              ],
+            },
+            {'ancho': 1400, 'alto': 1980, 'mosaicos': []},
+          ],
+          'material': {
+            'id': materialId, 'leccion_id': null, 'titulo': 'Caída libre', 'nombre_archivo': 'caida.pdf',
+            'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 188000, 'estado': 'listo',
+          },
+          'marca_agua': 'Ana · ana@correo.pe',
+        });
+  }
+
   @override
   Future<PerfilAlumno> perfilAlumno(String autorizadoId) async {
     llamadas.add('perfil:$autorizadoId');

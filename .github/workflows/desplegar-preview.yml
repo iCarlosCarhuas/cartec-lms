@@ -49,6 +49,16 @@ jobs:
         working-directory: backend
         run: cargo test --workspace --locked
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Convertidor de materiales (PDF a mosaicos, MP4 a HLS cifrado)
+        working-directory: functions/convertidor
+        run: |
+          python3 -m pip install --quiet -r requirements.txt pytest==8.3.5
+          python3 -m pytest -q pruebas
+
       - name: Instalar Flutter (repositorio oficial, canal stable)
         run: |
           git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
@@ -98,6 +108,9 @@ jobs:
           sudo /tmp/aws/install --update
           aws --version
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

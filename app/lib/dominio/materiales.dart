@@ -92,15 +92,53 @@ Map<int, String> urlsDeJson(List l) => {
       for (final e in l.cast<Map<String, dynamic>>()) (e['numero'] as num).toInt(): e['url'] as String,
     };
 
-class EnlaceMaterial {
+/// Cómo llega un material: el archivo tal cual, páginas en imágenes
+/// (PDF protegido), video HLS cifrado, o "se está preparando".
+enum ModoMaterial { original, paginas, hls, preparando }
+
+class MosaicoMaterial {
   final String url;
+  final int x, y, ancho, alto;
+  MosaicoMaterial.fromJson(Map<String, dynamic> j)
+      : url = j['url'] as String,
+        x = (j['x'] as num).toInt(),
+        y = (j['y'] as num).toInt(),
+        ancho = (j['ancho'] as num).toInt(),
+        alto = (j['alto'] as num).toInt();
+}
+
+class PaginaMaterial {
+  final int ancho, alto;
+  final List<MosaicoMaterial> mosaicos;
+  PaginaMaterial.fromJson(Map<String, dynamic> j)
+      : ancho = (j['ancho'] as num).toInt(),
+        alto = (j['alto'] as num).toInt(),
+        mosaicos = [for (final m in (j['mosaicos'] as List).cast<Map<String, dynamic>>()) MosaicoMaterial.fromJson(m)];
+}
+
+class EnlaceMaterial {
+  final ModoMaterial modo;
+  /// Solo en modo original.
+  final String? url;
   final int expiraEnSeg;
+  final List<PaginaMaterial> paginas;
+  /// Ruta de la API (relativa) del playlist HLS, con su pase.
+  final String? hls;
+  /// Solo para quien gestiona el curso: bajar el archivo original.
+  final String? original;
+  final String? aviso;
   final MaterialCurso material;
   /// Nombre y correo de quien abre, para la marca de agua (lo da la base).
   final String marcaAgua;
   EnlaceMaterial.fromJson(Map<String, dynamic> j)
-      : url = j['url'] as String,
+      : modo = ModoMaterial.values.firstWhere((m) => m.name == (j['modo'] as String? ?? 'original'),
+            orElse: () => ModoMaterial.original),
+        url = j['url'] as String?,
         expiraEnSeg = (j['expira_en_seg'] as num).toInt(),
+        paginas = [for (final p in ((j['paginas'] as List?) ?? const []).cast<Map<String, dynamic>>()) PaginaMaterial.fromJson(p)],
+        hls = j['hls'] as String?,
+        original = j['original'] as String?,
+        aviso = j['aviso'] as String?,
         material = MaterialCurso.fromJson(j['material'] as Map<String, dynamic>),
         marcaAgua = (j['marca_agua'] as String?) ?? '';
 }

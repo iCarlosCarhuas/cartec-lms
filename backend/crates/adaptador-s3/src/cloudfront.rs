@@ -52,6 +52,63 @@ impl FirmanteCloudFront {
         Ok(Self { dominio, id_llave: id_llave.trim().to_owned(), llave, rng: SystemRandom::new() })
     }
 
+    /// URL firmada (canned) de una clave ya armada por el caso de uso.
+    pub fn firmar_texto(&self, clave: &str, vence: u64) -> Resultado<String> {
+        if !clave_segura(clave) {
+            return Err(ErrorDominio::NoDisponible("clave derivada inesperada".into()));
+        }
+        let recurso = format!("https://{}/{clave}", self.dominio);
+        let firma = self.firmar_bytes(politica_canned(&recurso, vence).as_bytes())?;
+        Ok(format!("{recurso}?Expires={vence}&Signature={firma}&Key-Pair-Id={}&Hash-Algorithm=SHA256", self.id_llave))
+    }
+
+    /// Política "custom" con comodín: un solo query firma toda la carpeta
+    /// (los cientos de trozos de un HLS), sin firmar cada uno.
+    pub fn firmar_carpeta(&self, carpeta: &str, vence: u64) -> Resultado<(String, String)> {
+        if !clave_segura(carpeta) || !carpeta.ends_with('/') {
+            return Err(ErrorDominio::NoDisponible("carpeta derivada inesperada".into()));
+        }
+        let base = format!("https://{}/{carpeta}", self.dominio);
+        let politica = politica_canned(&format!("{base}*"), vence);
+        let firma = self.firmar_bytes(politica.as_bytes())?;
+        Ok((
+            base,
+            format!(
+                "Policy={}&Signature={firma}&Key-Pair-Id={}&Hash-Algorithm=SHA256",
+                base64_cloudfront(politica.as_bytes()),
+                self.id_llave
+            ),
+        ))
+    }
+
+    /// Pase "texto.vence.firma" con la misma llave (nadie más la tiene).
+    pub fn firmar_pase(&self, texto: &str, vence: u64) -> Resultado<String> {
+        let cuerpo = format!("{texto}.{vence}");
+        Ok(format!("{cuerpo}.{}", self.firmar_bytes(cuerpo.as_bytes())?))
+    }
+
+    pub fn leer_pase(&self, pase: &str) -> Option<String> {
+        use aws_lc_rs::signature::{KeyPair, UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
+        let (cuerpo, firma) = pase.rsplit_once('.')?;
+        let (texto, vence) = cuerpo.rsplit_once('.')?;
+        let vence: u64 = vence.parse().ok()?;
+        let ahora = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(u64::MAX);
+        if vence < ahora {
+            return None;
+        }
+        let bytes = STANDARD.decode(firma.replace('-', "+").replace('_', "=").replace('~', "/")).ok()?;
+        UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, self.llave.public_key().as_ref()).verify(cuerpo.as_bytes(), &bytes).ok()?;
+        Some(texto.to_owned())
+    }
+
+    fn firmar_bytes(&self, datos: &[u8]) -> Resultado<String> {
+        let firma = self
+            .llave
+            .sign(&self.rng, datos)
+            .map_err(|_| ErrorDominio::NoDisponible("no se pudo firmar con la llave de CloudFront".into()))?;
+        Ok(base64_cloudfront(firma.as_ref()))
+    }
+
     /// URL firmada que vence en `vida_seg` segundos.
     pub fn firmar(&self, clave: &ClaveObjeto, vida_seg: u64) -> Resultado<String> {
         let ahora = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -73,6 +130,14 @@ impl FirmanteCloudFront {
             self.id_llave
         ))
     }
+}
+
+/// Solo t/…, con letras, dígitos, guiones, puntos y "/" y sin "..".
+pub(crate) fn clave_segura(c: &str) -> bool {
+    c.starts_with("t/")
+        && !c.contains("..")
+        && c.len() < 300
+        && c.chars().all(|x| x.is_ascii_alphanumeric() || matches!(x, '-' | '.' | '/' | '_'))
 }
 
 /// Política "canned" exactamente como la espera CloudFront (sin espacios).
@@ -99,6 +164,27 @@ mod tests {
 
     fn deshacer_base64(s: &str) -> Vec<u8> {
         STANDARD.decode(s.replace('-', "+").replace('_', "=").replace('~', "/")).unwrap()
+    }
+
+    #[test]
+    fn carpeta_con_comodin_y_pase_que_vence() {
+        let (pem, publica) = pem_de_prueba();
+        let f = FirmanteCloudFront::nuevo("d1.cloudfront.net", "K2", &pem).unwrap();
+        let carpeta = format!("t/{U}/d/{U}/hls/");
+        let (base, q) = f.firmar_carpeta(&carpeta, 1_800_000_000).unwrap();
+        assert_eq!(base, format!("https://d1.cloudfront.net/{carpeta}"));
+        let pol = q.split("Policy=").nth(1).unwrap().split('&').next().unwrap();
+        let politica = String::from_utf8(deshacer_base64(pol)).unwrap();
+        assert!(politica.contains(&format!("{base}*")), "comodín sobre la carpeta");
+        let firma = q.split("Signature=").nth(1).unwrap().split('&').next().unwrap();
+        UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, &publica).verify(politica.as_bytes(), &deshacer_base64(firma)).unwrap();
+        assert!(f.firmar_carpeta("t/../otra/", 1).is_err());
+        assert!(f.firmar_texto("k/llave.key", 1).is_err(), "solo claves bajo t/");
+
+        let pase = f.firmar_pase("m=abc", 4_000_000_000).unwrap();
+        assert_eq!(f.leer_pase(&pase).as_deref(), Some("m=abc"));
+        assert_eq!(f.leer_pase(&pase.replace("m=abc", "m=otro")), None, "no se puede cambiar el material");
+        assert_eq!(f.leer_pase(&f.firmar_pase("m=abc", 1).unwrap()), None, "vencido");
     }
 
     #[test]

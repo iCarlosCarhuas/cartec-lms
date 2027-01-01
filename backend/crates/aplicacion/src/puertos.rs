@@ -13,7 +13,7 @@ use dominio::ids::{AutorizadoId, CursoId, EvaluacionId, InscripcionId, LeccionId
 use dominio::institucion::{Institucion, Slug};
 use dominio::materiales::{ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, ParteSubida};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
-use dominio::{ErrorDominio, Resultado};
+use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
 /// Quién hace la petición. Lo único que el backend conoce del usuario es
 /// su token: los adaptadores lo reenvían y la BASE decide qué puede ver
@@ -183,6 +183,10 @@ pub trait RepositorioMateriales: Send + Sync {
     /// devuelve el texto de su marca de agua (nombre, correo, fecha).
     async fn abrir(&self, ctx: &Contexto, id: MaterialId) -> Resultado<String>;
     async fn aperturas(&self, ctx: &Contexto, curso: CursoId, dias: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>>;
+    /// ¿Quien llama gestiona el curso (docente o admin)? Por defecto no.
+    async fn gestiono_curso(&self, _ctx: &Contexto, _curso: CursoId) -> Resultado<bool> {
+        Ok(false)
+    }
 }
 
 /// Lo que S3 dice de un objeto ya subido.
@@ -204,6 +208,39 @@ pub trait AlmacenArchivos: Send + Sync {
     async fn info(&self, clave: &ClaveObjeto) -> Resultado<Option<InfoObjeto>>;
     async fn url_descarga(&self, clave: &ClaveObjeto, vida_seg: u64) -> Resultado<String>;
     async fn eliminar(&self, clave: &ClaveObjeto) -> Resultado<()>;
+
+    // --- Derivados (mosaicos de PDF y HLS). Las claves las arma el caso de
+    // uso desde ids validados; por defecto "no disponible" (sin almacén). ---
+
+    /// Lee un objeto pequeño (manifest, playlist, llave). None si no existe.
+    async fn leer(&self, _clave: &str) -> Resultado<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    /// URL firmada de un objeto derivado (un mosaico).
+    fn url_derivado(&self, _clave: &str, _vence_epoch: u64) -> Resultado<String> {
+        Err(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))
+    }
+    /// Firma con comodín una carpeta: devuelve la URL base de la carpeta y
+    /// el query que vale para todo lo que está dentro (trozos del HLS).
+    fn firmar_carpeta(&self, _carpeta: &str, _vence_epoch: u64) -> Resultado<(String, String)> {
+        Err(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))
+    }
+    /// Pase firmado (texto + vencimiento) para pedidos sin cabecera de
+    /// sesión, como los del reproductor de video.
+    fn firmar_pase(&self, _texto: &str, _vence_epoch: u64) -> Resultado<String> {
+        Err(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))
+    }
+    /// Devuelve el texto si el pase es auténtico y no venció.
+    fn leer_pase(&self, _pase: &str) -> Option<String> {
+        None
+    }
+    async fn eliminar_carpeta(&self, _carpeta: &str) -> Resultado<()> {
+        Ok(())
+    }
+    /// Borra un objeto derivado (no falla si no existe).
+    async fn eliminar_derivado(&self, _clave: &str) -> Resultado<()> {
+        Ok(())
+    }
 }
 
 /// Avisos (correo, WhatsApp, cola...). Hoy hay un adaptador que solo

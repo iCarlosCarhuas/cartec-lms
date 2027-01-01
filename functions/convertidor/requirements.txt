@@ -1,0 +1,4 @@
+# Se instalan para Lambda arm64 (ver scripts/desplegar.sh). Versiones fijas.
+pypdfium2==5.16.1   # PDFium (el motor de PDF de Chrome), licencia BSD/Apache
+Pillow==12.2.0      # cortar y guardar los mosaicos en JPEG
+imageio-ffmpeg==0.7.0  # binario de ffmpeg para el HLS cifrado

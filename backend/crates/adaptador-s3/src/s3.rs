@@ -10,7 +10,7 @@ use aws_sdk_s3::Client;
 
 use aplicacion::puertos::{AlmacenArchivos, InfoObjeto};
 use dominio::materiales::{ClaveObjeto, ParteSubida};
-use dominio::{ErrorDominio, Resultado};
+use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
 use crate::cloudfront::FirmanteCloudFront;
 
@@ -177,6 +177,76 @@ impl AlmacenArchivos for AlmacenS3 {
 
     async fn eliminar(&self, clave: &ClaveObjeto) -> Resultado<()> {
         self.s3.delete_object().bucket(&self.bucket).key(clave.as_str()).send().await.map_err(falla("delete"))?;
+        Ok(())
+    }
+
+    async fn leer(&self, clave: &str) -> Resultado<Option<Vec<u8>>> {
+        if !crate::cloudfront::clave_segura(clave) {
+            return Err(ErrorDominio::NoDisponible("clave derivada inesperada".into()));
+        }
+        match self.s3.get_object().bucket(&self.bucket).key(clave).send().await {
+            Ok(r) => {
+                // Solo objetos chicos (manifest, playlist, llave).
+                if r.content_length().unwrap_or(0) > 4 * 1024 * 1024 {
+                    return Err(ErrorDominio::NoDisponible("objeto derivado demasiado grande".into()));
+                }
+                let bytes = r.body.collect().await.map_err(falla("get body"))?.into_bytes();
+                Ok(Some(bytes.to_vec()))
+            }
+            Err(e) if e.as_service_error().is_some_and(|s| s.is_no_such_key()) => Ok(None),
+            Err(e) => Err(falla("get")(e)),
+        }
+    }
+
+    fn url_derivado(&self, clave: &str, vence_epoch: u64) -> Resultado<String> {
+        self.cloudfront.as_ref().ok_or(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))?.firmar_texto(clave, vence_epoch)
+    }
+
+    fn firmar_carpeta(&self, carpeta: &str, vence_epoch: u64) -> Resultado<(String, String)> {
+        self.cloudfront.as_ref().ok_or(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))?.firmar_carpeta(carpeta, vence_epoch)
+    }
+
+    fn firmar_pase(&self, texto: &str, vence_epoch: u64) -> Resultado<String> {
+        self.cloudfront.as_ref().ok_or(ErrorDominio::Regla(ReglaIncumplida::AlmacenNoActivado))?.firmar_pase(texto, vence_epoch)
+    }
+
+    fn leer_pase(&self, pase: &str) -> Option<String> {
+        self.cloudfront.as_ref()?.leer_pase(pase)
+    }
+
+    async fn eliminar_derivado(&self, clave: &str) -> Resultado<()> {
+        if !crate::cloudfront::clave_segura(clave) {
+            return Err(ErrorDominio::NoDisponible("clave derivada inesperada".into()));
+        }
+        self.s3.delete_object().bucket(&self.bucket).key(clave).send().await.map_err(falla("delete"))?;
+        Ok(())
+    }
+
+    async fn eliminar_carpeta(&self, carpeta: &str) -> Resultado<()> {
+        if !crate::cloudfront::clave_segura(carpeta) || !carpeta.ends_with('/') {
+            return Err(ErrorDominio::NoDisponible("carpeta derivada inesperada".into()));
+        }
+        let mut token = None;
+        loop {
+            let r = self
+                .s3
+                .list_objects_v2()
+                .bucket(&self.bucket)
+                .prefix(carpeta)
+                .set_continuation_token(token)
+                .send()
+                .await
+                .map_err(falla("list"))?;
+            for o in r.contents() {
+                if let Some(k) = o.key() {
+                    self.s3.delete_object().bucket(&self.bucket).key(k).send().await.map_err(falla("delete"))?;
+                }
+            }
+            match r.next_continuation_token() {
+                Some(t) => token = Some(t.to_owned()),
+                None => break,
+            }
+        }
         Ok(())
     }
 }

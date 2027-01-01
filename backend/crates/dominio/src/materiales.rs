@@ -126,6 +126,74 @@ impl ClaveObjeto {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    fn parte(&self, i: usize) -> &str {
+        self.0.split('/').nth(i).unwrap_or_default()
+    }
+
+    /// Id de la academia (segundo tramo de la clave).
+    pub fn academia(&self) -> &str {
+        self.parte(1)
+    }
+
+    /// Id del material (el nombre del archivo sin extensión).
+    pub fn material(&self) -> &str {
+        self.parte(4).split_once('.').map(|(id, _)| id).unwrap_or_default()
+    }
+
+    pub fn extension(&self) -> &str {
+        self.parte(4).split_once('.').map(|(_, e)| e).unwrap_or_default()
+    }
+
+    /// Carpeta de lo que el convertidor saca de este archivo (mosaicos, HLS).
+    pub fn carpeta_derivados(&self) -> String {
+        derivados(self.academia(), self.material())
+    }
+
+    /// Llave AES del video: FUERA de la carpeta de derivados, que se firma
+    /// con comodín para los trozos.
+    pub fn llave_video(&self) -> String {
+        llave_video(self.academia(), self.material())
+    }
+}
+
+/// Carpeta de derivados a partir de ids ya validados (p. ej. de un pase).
+pub fn derivados(academia: &str, material: &str) -> String {
+    format!("t/{academia}/d/{material}/")
+}
+
+pub fn llave_video(academia: &str, material: &str) -> String {
+    format!("t/{academia}/k/{material}.key")
+}
+
+/// Qué preparó el convertidor para un material (manifest.json).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Derivado {
+    /// Todavía no hay (recién subido, o tipo que no se convierte).
+    Ninguno,
+    Preparando,
+    Paginas(Vec<PaginaDerivada>),
+    Hls {
+        playlist: String,
+    },
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaginaDerivada {
+    pub ancho: u32,
+    pub alto: u32,
+    pub mosaicos: Vec<Mosaico>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mosaico {
+    /// Clave en S3 (se valida que esté dentro de la carpeta de derivados).
+    pub clave: String,
+    pub x: u32,
+    pub y: u32,
+    pub ancho: u32,
+    pub alto: u32,
 }
 
 impl fmt::Display for ClaveObjeto {

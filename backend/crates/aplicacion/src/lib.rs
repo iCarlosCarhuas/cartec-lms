@@ -14,5 +14,5 @@ pub mod puertos;
 pub use acceso::PeriodoEntrada;
 pub use casos_de_uso::{DetalleCurso, Lms};
 pub use gestion::{PanelDocente, PreguntaEntrada};
-pub use materiales::{AlmacenNoConfigurado, EnlaceMaterial};
+pub use materiales::{pase_en_url, AlmacenNoConfigurado, EnlaceMaterial, VistaMaterial};
 pub use puertos::Contexto;

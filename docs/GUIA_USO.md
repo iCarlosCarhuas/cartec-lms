@@ -61,7 +61,7 @@ Hasta activarlo, la base no te deja administrar (tu rol de docente sí sigue). D
 1. **Enseñar → Nuevo curso**: título, área y descripción. Queda como borrador (los alumnos no lo ven).
 2. **Editar**: agrega módulos y, dentro, lecciones de **Texto** o **Video** (pega el enlace de YouTube o Vimeo). **Ver como alumno** muestra cómo se verá.
 3. **Evaluaciones**: una por módulo y una final. La final es la que da el certificado. Cada pregunta con sus opciones y la correcta marcada.
-4. **Materiales**: guías, separatas o videos propios (PDF, Word, Excel, PowerPoint, imágenes, MP4). *Hoy está apagado hasta activar el almacenamiento; la app lo avisa.*
+4. **Materiales**: guías, separatas o videos propios (PDF, Word, Excel, PowerPoint, imágenes, MP4). Los **PDF** se convierten en imágenes por página y los **MP4** en video cifrado: el alumno nunca recibe el archivo original (tú sí, con **Bajar el original**). Tarda unos minutos después de subir; mientras tanto el alumno ve "Se está preparando". Sube los videos en MP4 normal (H.264): así se preparan en segundos aunque sean largos. Word, PowerPoint y Excel se descargan tal cual: si quieres protegerlos, súbelos como PDF.
 5. **Publicar curso** cuando esté listo.
 6. **Notas**: avance, intentos y mejor nota de cada alumno. **Copiar como tabla** para pegar en Excel.
 7. **Materiales → Quién abrió**: cuántas veces abrió cada alumno los materiales en los últimos 7 días. Si alguien aparece con "Revisar", puede estar descargando todo para repartirlo.

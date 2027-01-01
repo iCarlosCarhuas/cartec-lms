@@ -130,6 +130,10 @@ impl RepositorioMateriales for ClienteAmplify {
         Ok(filas.into_iter().next().and_then(|f| f.marca).unwrap_or_default())
     }
 
+    async fn gestiono_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<bool> {
+        self.rpc(ctx, "gestiono_curso", json!({ "p_curso": curso.0 })).await
+    }
+
     async fn aperturas(&self, ctx: &Contexto, curso: CursoId, dias: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>> {
         #[derive(serde::Deserialize)]
         struct Fila {

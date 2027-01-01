@@ -113,6 +113,30 @@ Lo que **no** se puede hacer con este hosting: Amplify Gen 3 no deja poner cabec
 | **Marca de agua** con nombre, correo y fecha de quien mira, encima del video, PDF e imágenes. Un texto diagonal repetido y un sello que cambia de lugar cada 20 s. El texto lo da la base, no el navegador. | Es lo que **disuade**: toda copia lleva el nombre de quien la sacó. |
 | PDF, imágenes y videos se **ven dentro del aula**, sin botón de descarga (visor sin barra, clic derecho desactivado). Word, Excel y PowerPoint sí se descargan, porque mostrarlos exige un servicio de terceros. | El "clic y guardar" casual. Alguien con conocimientos igual puede sacar el archivo. |
 
+### PDF en canvas y video HLS cifrado (hecho, gratis)
+
+El paso siguiente a "enlace que vence" es que **el archivo original nunca llegue al navegador del alumno**.
+
+```
+Docente sube g.pdf / clase.mp4 ──► S3 (t/<academia>/c/<curso>/<id>.pdf|mp4)
+                                     │  evento ObjectCreated (solo .pdf y .mp4)
+                                     ▼
+                     Lambda cartec-lms-convertir (Python, arm64)
+                     ├─ PDF → cada página a 1400 px, cortada en 2×2 JPEG   → t/<a>/d/<id>/pag/*.jpg
+                     ├─ MP4 → HLS AES-128 en trozos de 6 s                 → t/<a>/d/<id>/hls/*.ts + video.m3u8
+                     │        llave de 16 bytes, APARTE                    → t/<a>/k/<id>.key
+                     └─ manifest.json (preparando | listo | error)          → t/<a>/d/<id>/manifest.json
+```
+
+- **Documentos**: la API lee el `manifest.json`, firma cada mosaico por 10 min y la app los dibuja en su lienzo (Flutter pinta en canvas, no hay `<img>` con "Guardar imagen como…") con la marca de agua encima. El PDF no sale.
+- **Video**: `/enlace` entrega un **pase** firmado (ECDSA, la misma llave de CloudFront, 2 h). Con él, `/v1/materiales/{id}/hls.m3u8` devuelve el playlist reescrito: cada trozo con una URL de CloudFront firmada **con comodín** (una firma vale para toda la carpeta `hls/`), y la llave apuntando a `/v1/materiales/{id}/llave?pase=…`. La llave vive fuera de esa carpeta: la firma con comodín no la alcanza. En Chrome/Edge/Firefox reproduce **hls.js** (servido desde el propio sitio); Safari y los celulares lo hacen solos.
+- **Sin recomprimir**: si el MP4 ya es H.264/AAC (lo normal) ffmpeg solo lo corta (`-c copy`): segundos de Lambda incluso para videos largos. Si viene en otro códec y dura más de 10 min, queda en error con el motivo, y se pide subirlo en H.264. Por eso **no hace falta MediaConvert** (que cobra por minuto).
+- **Quién ve qué**: el alumno nunca recibe el original (si aún se prepara ve "Se está preparando"; si la conversión falla ve el original como antes, con marca de agua). El docente o admin ve lo mismo que el alumno y un botón "Bajar el original". Lo decide `public.gestiono_curso` en la base.
+- **Costo**: Lambda 2 GB × pocos segundos por archivo, dentro de la capa gratuita (400 000 GB-s al mes); S3 guarda el original y lo derivado (centavos); CloudFront entrega 1 TB al mes gratis.
+- **Permisos**: el convertidor usa el mismo rol y grupo de logs que la API, que ya solo puede tocar `t/*` de su bucket. No hizo falta ningún permiso IAM nuevo.
+
+Qué sigue sin poder impedirse: una captura o una grabación de pantalla. Para eso queda la marca de agua.
+
 Con costo, para cuando valga la pena (no activado):
 
 - **Marca de agua "quemada" en el PDF** (que siga en el archivo si lo descargan): una Lambda que escribe el nombre en cada página al pedirlo. Sin costo extra de AWS en el volumen de una academia, pero es trabajo de desarrollo.

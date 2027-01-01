@@ -30,6 +30,15 @@ Parameters:
     Default: PriceClass_All
     AllowedValues: [PriceClass_100, PriceClass_200, PriceClass_All]
     Description: PriceClass_All incluye los puntos de CloudFront en Sudamérica (Lima, São Paulo, Bogotá...).
+  ConvertidorArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN de la Lambda cartec-lms-convertir-<entorno> (salida ConvertidorArn de la
+      pila cartec-lms-api-<entorno>). Vacío = no se convierte nada.
+
+Conditions:
+  ConConvertidor: !Not [!Equals [!Ref ConvertidorArn, '']]
 
 Resources:
   Bucket:
@@ -55,6 +64,18 @@ Resources:
             AllowedHeaders: [content-type]
             ExposedHeaders: [ETag]        # el navegador necesita la ETag de cada parte
             MaxAge: 3000
+      # Al terminar de subir un PDF o un MP4, S3 llama al convertidor
+      # (mosaicos / HLS cifrado). Lo derivado (.jpg, .ts, .json) no lo dispara.
+      NotificationConfiguration: !If
+        - ConConvertidor
+        - LambdaConfigurations:
+            - Event: s3:ObjectCreated:*
+              Function: !Ref ConvertidorArn
+              Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .pdf }] } }
+            - Event: s3:ObjectCreated:*
+              Function: !Ref ConvertidorArn
+              Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .mp4 }] } }
+        - !Ref AWS::NoValue
       LifecycleConfiguration:
         Rules:
           # Subidas en partes que alguien abandonó: S3 las cobra hasta que se borran.
@@ -115,6 +136,15 @@ Resources:
       ResponseHeadersPolicyConfig:
         Name: !Sub cartec-lms-materiales-${Entorno}
         Comment: Materiales del LMS CARTEC, enmarcables solo por el aula
+        # El aula pide los mosaicos y los trozos del video con fetch/XHR
+        # (hls.js, Flutter web): CORS solo para su dominio.
+        CorsConfig:
+          AccessControlAllowOrigins: { Items: [!Ref AppOrigin] }
+          AccessControlAllowMethods: { Items: [GET, HEAD] }
+          AccessControlAllowHeaders: { Items: ['*'] }
+          AccessControlAllowCredentials: false
+          AccessControlMaxAgeSec: 600
+          OriginOverride: true
         SecurityHeadersConfig:
           StrictTransportSecurity: { AccessControlMaxAgeSec: 63072000, IncludeSubdomains: true, Override: true }
           ContentTypeOptions: { Override: true }

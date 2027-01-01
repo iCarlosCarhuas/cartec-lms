@@ -100,6 +100,10 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/materiales/{material}/completar", post(completar_subida))
         .route("/v1/materiales/{material}/cancelar", post(cancelar_subida))
         .route("/v1/materiales/{material}/enlace", get(enlace_material))
+        // Video HLS: sin cabecera de sesión (el reproductor no la manda);
+        // los autoriza el pase firmado de /enlace, que vence en 2 h.
+        .route("/v1/materiales/{material}/hls.m3u8", get(playlist_hls))
+        .route("/v1/materiales/{material}/llave", get(llave_hls))
         .route("/v1/cursos/{curso}/aperturas", get(aperturas_de_curso))
         // Evaluaciones y certificados
         .route("/v1/evaluaciones/{evaluacion}", get(evaluacion))
@@ -523,6 +527,21 @@ async fn cancelar_subida(
 ) -> RespuestaApi<StatusCode> {
     lms.cancelar_subida(&ctx, id(&material)?, b.upload_id.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct PaseQuery {
+    pase: String,
+}
+
+async fn playlist_hls(State(lms): Estado, Path(material): Path<String>, Query(q): Query<PaseQuery>) -> RespuestaApi<Response> {
+    let texto = lms.playlist_hls(&material, &q.pase).await?;
+    Ok(([(header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), (header::CACHE_CONTROL, "no-store")], texto).into_response())
+}
+
+async fn llave_hls(State(lms): Estado, Path(material): Path<String>, Query(q): Query<PaseQuery>) -> RespuestaApi<Response> {
+    let llave = lms.llave_hls(&material, &q.pase).await?;
+    Ok(([(header::CONTENT_TYPE, "application/octet-stream"), (header::CACHE_CONTROL, "no-store")], llave).into_response())
 }
 
 async fn enlace_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Path<String>) -> RespuestaApi<Json<EnlaceOut>> {
