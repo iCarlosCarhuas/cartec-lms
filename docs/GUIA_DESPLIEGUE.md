@@ -88,16 +88,32 @@ CORREO=tu-correo@ejemplo.com
 # 1. Tu correo verificado (o abre el enlace que te llega al crear la cuenta)
 aws amplifygen3 backend user edit --app cartec-lms --env preview --email "$CORREO" --email-verified
 # 2. Tu id de usuario
-id=$(aws amplifygen3 backend user get --app cartec-lms --env preview --email "$CORREO" --query Id --output text)
-# 3. Tu perfil y tus roles de admin y docente (no necesitan suscripción)
-aws amplifygen3 db query --app cartec-lms --env preview \
-  "insert into public.perfiles (usuario_id, nombre) values ('$id', 'Carlos') on conflict do nothing"
-aws amplifygen3 db query --app cartec-lms --env preview "insert into public.membresias (tenant_id, usuario_id, rol)
-  select t.id, '$id', r from public.tenants t, unnest(array['admin','docente']) r
-  where t.slug = 'cartec' on conflict do nothing"
+id=$(aws amplifygen3 backend user get --app cartec-lms --env preview --email "$CORREO" --query Id --output text); echo "$id"
 ```
 
-Desde ahí, en la app verás **Accesos**: ahí creas tus planes y aceptas a los alumnos.
+Para el paso 3 (escribir en la base) **no uses `aws amplifygen3 db query` en CloudShell**. Ese comando sí va a la base de tu entorno en AWS, pero cuando hay Docker (CloudShell lo tiene) primero descarga la imagen del *backend local* para sacar de ahí `psql`, y CloudShell solo tiene 1 GB de disco: falla con `no space left on device`. En tu computadora con Docker sí funciona.
+
+En CloudShell, usa el `psql` del sistema con un token de un solo uso:
+
+```bash
+# Libera lo que dejó la descarga fallida e instala psql 16 (una sola vez)
+docker system prune -af
+sudo dnf install -y postgresql16
+
+# 3. Tu perfil y tus roles de admin y docente (no necesitan suscripción)
+PGSSLMODE=require psql "$(aws amplifygen3 db token --app cartec-lms --env preview --output text --query uri)" \
+  -v ON_ERROR_STOP=1 -v id="$id" <<'SQL'
+insert into public.perfiles (usuario_id, nombre) values (:'id', 'Carlos') on conflict do nothing;
+insert into public.membresias (tenant_id, usuario_id, rol)
+  select t.id, :'id', r from public.tenants t, unnest(array['admin','docente']) r
+  where t.slug = 'cartec' on conflict do nothing;
+select rol from public.membresias where usuario_id = :'id';
+SQL
+```
+
+El token va directo a `psql` y no se muestra en pantalla; vence en una hora. No lo copies a ningún lado: sirve como contraseña de la base.
+
+Desde ahí, en la app verás **Dashboard** (`/cartec-dashboard`): ahí creas tus planes y registras los correos de los alumnos.
 
 ## Cómo entra un alumno (correo autorizado por la academia)
 
