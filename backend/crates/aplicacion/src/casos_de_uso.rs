@@ -139,6 +139,9 @@ impl Lms {
         self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;
         if self.acceso.correo_autorizado(&slug, &email).await? {
             self.identidad.reenviar_verificacion(&email).await?;
+            tracing::info!(institucion = slug.as_str(), "verificación reenviada por Auth");
+        } else {
+            tracing::info!(institucion = slug.as_str(), "reenvío de un correo no autorizado (sin llamar a Auth)");
         }
         Ok(())
     }
@@ -148,6 +151,9 @@ impl Lms {
         self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;
         if self.acceso.correo_autorizado(&slug, &email).await? {
             self.identidad.pedir_restablecer(&email).await?;
+            tracing::info!(institucion = slug.as_str(), "enlace de contraseña pedido a Auth");
+        } else {
+            tracing::info!(institucion = slug.as_str(), "olvidé contraseña de un correo no autorizado (sin llamar a Auth)");
         }
         Ok(())
     }
