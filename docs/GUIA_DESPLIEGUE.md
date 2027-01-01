@@ -91,6 +91,22 @@ aws amplifygen3 backend user edit --app cartec-lms --env preview --email "$CORRE
 id=$(aws amplifygen3 backend user get --app cartec-lms --env preview --email "$CORREO" --query Id --output text); echo "$id"
 ```
 
+### Paso 3, opción A (la más simple): Editor de SQL de la consola
+
+En la consola de Amplify Gen 3: app **cartec-lms** → **Base de datos** → **Editor de SQL**. Arriba a la derecha elige el entorno **preview**. Pega esto, cambia `TU_ID` por el id del paso 2 (deja las comillas) y pulsa **Ejecutar**:
+
+```sql
+insert into public.perfiles (usuario_id, nombre) values ('TU_ID', 'Carlos') on conflict do nothing;
+insert into public.membresias (tenant_id, usuario_id, rol)
+  select t.id, 'TU_ID', r from public.tenants t, unnest(array['admin','docente']) r
+  where t.slug = 'cartec' on conflict do nothing;
+select rol from public.membresias where usuario_id = 'TU_ID';
+```
+
+Al final deben salir dos filas: `admin` y `docente`. Lo que ejecutas ahí cambia los datos al instante y no queda como migración, así que revisa el entorno antes de pulsar Ejecutar (sobre todo si algún día eliges `production`).
+
+### Paso 3, opción B: psql en CloudShell
+
 Para el paso 3 (escribir en la base) **no uses `aws amplifygen3 db query` en CloudShell**. Ese comando sí va a la base de tu entorno en AWS, pero cuando hay Docker (CloudShell lo tiene) primero descarga la imagen del *backend local* para sacar de ahí `psql`, y CloudShell solo tiene 1 GB de disco: falla con `no space left on device`. En tu computadora con Docker sí funciona.
 
 En CloudShell, usa el `psql` del sistema con un token de un solo uso:
