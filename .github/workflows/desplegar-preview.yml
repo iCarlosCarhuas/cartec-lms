@@ -113,6 +113,12 @@ jobs:
 
       - name: Herramientas de Lambda (cargo-lambda con Zig, y AWS SAM)
         run: |
+          # Zig compila la API para Graviton (arm64) desde esta máquina x86.
+          # Se baja del sitio oficial, en una versión fija.
+          curl -sSfL https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz | tar -xJ -C "$HOME"
+          echo "$HOME/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
+          "$HOME/zig-linux-x86_64-0.13.0/zig" version
+          rustup target add aarch64-unknown-linux-gnu
           pipx install cargo-lambda
           pipx install aws-sam-cli
           cargo lambda --version

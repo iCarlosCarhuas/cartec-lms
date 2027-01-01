@@ -17,7 +17,8 @@
         "amplifygen3:GetApiKey",
         "amplifygen3:ListEnvironmentVariables",
         "amplifygen3:TagResource",
-        "amplifygen3:ListTagsForResource"
+        "amplifygen3:ListTagsForResource",
+        "amplifygen3:ListAliases"
       ],
       "Resource": [
         "arn:aws:amplifygen3:us-east-2:717827130960:app/cartec-lms",
