@@ -381,8 +381,8 @@ async fn recuperar_y_reenviar_validan_el_correo_y_el_token() {
     assert_eq!(
         reg.vistas(),
         vec![
-            "ingresar",
             "autorizado?:ana@cartec.pe",
+            "ingresar",
             "reenviar:ana@cartec.pe",
             "autorizado?:ana@cartec.pe",
             "olvide:ana@cartec.pe",
@@ -409,9 +409,12 @@ async fn reenviar_exige_la_contrasena_y_un_correo_de_la_academia() {
     // Sin la contraseña correcta no se manda nada (un bot no la tiene).
     let e = lms.reenviar_verificacion("cartec", "ana@cartec.pe", "adivinando", None).await.unwrap_err();
     assert_eq!(e, ErrorDominio::CredencialesInvalidas);
-    // Con contraseña correcta pero un correo que la academia no aprobó
-    // (por ejemplo, una cuenta vieja): tampoco.
-    lms.reenviar_verificacion("cartec", "intruso@correo.pe", "clave-correcta", None).await.unwrap();
+    // Un correo que la academia no aprobó: se corta en la base, sin Auth,
+    // con la misma respuesta que una contraseña mala.
+    let antes = reg.vistas().len();
+    let e = lms.reenviar_verificacion("cartec", "intruso@correo.pe", "clave-correcta", None).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::CredencialesInvalidas);
+    assert_eq!(reg.vistas()[antes..], ["autorizado?:intruso@correo.pe".to_string()], "no debe llegar a Auth");
     // Ya verificado: no hace falta ningún correo.
     let e = lms.reenviar_verificacion("cartec", "ok@cartec.pe", "una-clave-larga", None).await.unwrap_err();
     assert_eq!(e, ErrorDominio::Regla(ReglaIncumplida::CorreoYaVerificado));

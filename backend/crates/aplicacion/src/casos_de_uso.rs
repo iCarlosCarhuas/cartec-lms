@@ -131,15 +131,20 @@ impl Lms {
         Ok(())
     }
 
-    /// Reenviar el enlace de verificación. Solo existe para quien ya
-    /// tiene cuenta: pide el correo Y la contraseña, Auth comprueba la
-    /// contraseña primero, y solo si está bien y falta verificar, y el
-    /// correo es de la academia, pedimos el correo. Un correo no aprobado
-    /// nunca tiene cuenta, así que por aquí no gasta nada.
+    /// Reenviar el enlace de verificación. Pide el correo Y la contraseña.
+    /// Orden: límite de intentos → ¿correo de la academia? (solo la base;
+    /// si no, se corta aquí sin tocar Auth) → Auth comprueba la contraseña
+    /// → solo si está bien y falta verificar, se pide el correo.
     pub async fn reenviar_verificacion(&self, slug: &str, email: &str, contrasena: &str, ip: Option<&str>) -> Resultado<()> {
         let slug = Slug::parse(slug)?;
         let credenciales = Credenciales::parse(email, contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
         self.limitar("correo", ip, &credenciales.email, LIMITE_CORREOS).await?;
+        // Un correo que la academia no aprobó ni siquiera llega a Auth. La
+        // respuesta es la misma que con una contraseña mala (no revela nada).
+        if !self.acceso.correo_autorizado(&slug, &credenciales.email).await? {
+            tracing::info!(institucion = slug.as_str(), "reenvío de un correo no autorizado (sin llamar a Auth)");
+            return Err(ErrorDominio::CredencialesInvalidas);
+        }
         match self.identidad.ingresar(&credenciales).await {
             // Ya estaba verificado: no hace falta ningún correo.
             Ok(sesion) => {
@@ -149,12 +154,8 @@ impl Lms {
                 Err(ErrorDominio::Regla(ReglaIncumplida::CorreoYaVerificado))
             }
             Err(ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar)) => {
-                if self.acceso.correo_autorizado(&slug, &credenciales.email).await? {
-                    self.identidad.reenviar_verificacion(&credenciales.email).await?;
-                    tracing::info!(institucion = slug.as_str(), "verificación reenviada por Auth");
-                } else {
-                    tracing::info!(institucion = slug.as_str(), "cuenta sin verificar de un correo no autorizado: no se reenvía");
-                }
+                self.identidad.reenviar_verificacion(&credenciales.email).await?;
+                tracing::info!(institucion = slug.as_str(), "verificación reenviada por Auth");
                 Ok(())
             }
             Err(e) => Err(e),
