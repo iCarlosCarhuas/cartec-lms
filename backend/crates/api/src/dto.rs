@@ -847,6 +847,7 @@ pub struct ActivoIn {
 #[derive(Serialize)]
 pub struct AutorizadoOut {
     pub id: Uuid,
+    pub codigo: String,
     pub email: String,
     pub nombre: String,
     pub cuenta_creada: bool,
@@ -862,6 +863,7 @@ impl From<dominio::acceso::Autorizado> for AutorizadoOut {
     fn from(a: dominio::acceso::Autorizado) -> Self {
         Self {
             id: a.id.0,
+            codigo: a.codigo,
             email: a.email,
             nombre: a.nombre,
             cuenta_creada: a.cuenta_creada,
@@ -950,6 +952,74 @@ impl From<dominio::acceso::Plan> for PlanSuscripcionOut {
             precio_centimos: p.precio_centimos,
             moneda: p.moneda,
             activo: p.activo,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PeriodoPerfilOut {
+    pub plan: String,
+    pub inicio: String,
+    pub vence: String,
+    pub cancelada: bool,
+}
+
+#[derive(Serialize)]
+pub struct CursoPerfilOut {
+    pub curso_id: String,
+    pub titulo: String,
+    pub inscrito_en: String,
+    pub lecciones: u64,
+    pub completadas: u64,
+    pub certificado: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct PerfilAlumnoOut {
+    pub id: Uuid,
+    pub codigo: String,
+    pub email: String,
+    pub nombre: String,
+    pub cuenta_creada: bool,
+    pub alta: String,
+    pub revocado_en: Option<String>,
+    pub motivo_revocacion: Option<String>,
+    pub periodos: Vec<PeriodoPerfilOut>,
+    pub cursos: Vec<CursoPerfilOut>,
+    pub aperturas_30_dias: u64,
+    pub ultima_apertura: Option<String>,
+}
+
+impl From<dominio::acceso::PerfilAlumno> for PerfilAlumnoOut {
+    fn from(p: dominio::acceso::PerfilAlumno) -> Self {
+        Self {
+            id: p.id.0,
+            codigo: p.codigo,
+            email: p.email,
+            nombre: p.nombre,
+            cuenta_creada: p.cuenta_creada,
+            alta: p.alta,
+            revocado_en: p.revocado_en,
+            motivo_revocacion: p.motivo_revocacion,
+            periodos: p
+                .periodos
+                .into_iter()
+                .map(|x| PeriodoPerfilOut { plan: x.plan, inicio: x.inicio, vence: x.vence, cancelada: x.cancelada })
+                .collect(),
+            cursos: p
+                .cursos
+                .into_iter()
+                .map(|c| CursoPerfilOut {
+                    curso_id: c.curso_id,
+                    titulo: c.titulo,
+                    inscrito_en: c.inscrito_en,
+                    lecciones: c.lecciones,
+                    completadas: c.completadas,
+                    certificado: c.certificado,
+                })
+                .collect(),
+            aperturas_30_dias: p.aperturas_30_dias,
+            ultima_apertura: p.ultima_apertura,
         }
     }
 }

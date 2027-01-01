@@ -98,6 +98,12 @@ impl Lms {
         self.acceso.pagos(ctx, contexto.tenant, autorizado).await
     }
 
+    /// Perfil del alumno (solo admin de su academia; lo revisa la base).
+    pub async fn perfil_alumno(&self, ctx: &Contexto, autorizado: &str) -> Resultado<dominio::acceso::PerfilAlumno> {
+        ctx.requiere_sesion()?;
+        self.acceso.perfil_alumno(ctx, autorizado.parse()?).await
+    }
+
     pub async fn planes(&self, ctx: &Contexto, slug: &str) -> Resultado<Vec<Plan>> {
         let contexto = self.mi_contexto(ctx, slug).await?;
         self.acceso.planes(ctx, contexto.tenant).await

@@ -231,6 +231,8 @@ impl NuevoPlan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Autorizado {
     pub id: AutorizadoId,
+    /// Código de estudiante (CAR-2027-0001): lo pone la base y no cambia.
+    pub codigo: String,
     pub email: String,
     pub nombre: String,
     /// ¿Ya creó su cuenta y entró con ese correo?
@@ -308,4 +310,40 @@ mod tests {
         assert!(NuevoPlan::validar("Anual", 0, 0).is_err());
         assert_eq!(motivo_corto(Some("   ")).unwrap(), None);
     }
+}
+
+/// Perfil de un alumno para el dashboard: quién es, sus periodos, sus
+/// cursos con avance y cuánto usa los materiales.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerfilAlumno {
+    pub id: AutorizadoId,
+    pub codigo: String,
+    pub email: String,
+    pub nombre: String,
+    pub cuenta_creada: bool,
+    pub alta: String,
+    pub revocado_en: Option<String>,
+    pub motivo_revocacion: Option<String>,
+    pub periodos: Vec<PeriodoPerfil>,
+    pub cursos: Vec<CursoPerfil>,
+    pub aperturas_30_dias: u64,
+    pub ultima_apertura: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeriodoPerfil {
+    pub plan: String,
+    pub inicio: String,
+    pub vence: String,
+    pub cancelada: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CursoPerfil {
+    pub curso_id: String,
+    pub titulo: String,
+    pub inscrito_en: String,
+    pub lecciones: u64,
+    pub completadas: u64,
+    pub certificado: Option<String>,
 }

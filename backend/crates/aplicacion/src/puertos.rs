@@ -107,6 +107,7 @@ pub trait RepositorioAcceso: Send + Sync {
     async fn restaurar(&self, ctx: &Contexto, autorizado: AutorizadoId) -> Resultado<()>;
     async fn editar(&self, ctx: &Contexto, autorizado: AutorizadoId, nombre: &NombrePersona, email: &Email) -> Resultado<()>;
     async fn pagos(&self, ctx: &Contexto, tenant: TenantId, autorizado: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>>;
+    async fn perfil_alumno(&self, ctx: &Contexto, autorizado: AutorizadoId) -> Resultado<dominio::acceso::PerfilAlumno>;
     async fn planes(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<Plan>>;
     async fn crear_plan(&self, ctx: &Contexto, tenant: TenantId, plan: &NuevoPlan) -> Resultado<PlanId>;
     async fn activar_plan(&self, ctx: &Contexto, plan: PlanId, activo: bool) -> Resultado<()>;

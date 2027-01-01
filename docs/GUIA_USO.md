@@ -11,9 +11,14 @@ Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada un
 3. En **Accesos → Nuevo acceso**, escribe el correo con el que la persona creará su cuenta y su nombre. Elige el plan, desde cuándo, el método de pago (Yape, Plin, efectivo, transferencia...) y el número de operación si lo hay.
 4. Avísale que ya puede entrar a **Crear cuenta** con ese correo. Le llegará un enlace de "CARTEC Aula Virtual" para verificarlo.
 
-**Cada tarjeta de Accesos** muestra su estado: *Vigente*, *Vence en N días* (desde 7 días antes), *Vencido*, *Revocado* o *Empieza pronto*. Desde ahí:
+**Código de estudiante**: cada acceso recibe uno al crearlo, por ejemplo `CAR-2027-0001` (las 3 primeras letras de la academia, el año y un número que sube). Lo pone la base y no cambia nunca, ni si corriges el nombre o el correo. Los alumnos que ya estaban recibieron el suyo en el orden en que se registraron.
+
+**Buscar**: el buscador de Accesos encuentra por código (basta una parte, como `0007`), correo o nombre.
+
+**Cada tarjeta de Accesos** muestra su código y su estado: *Vigente*, *Vence en N días* (desde 7 días antes), *Vencido*, *Revocado* o *Empieza pronto*. Desde ahí:
 
 - **Renovar y registrar pago**: suma otro periodo. Si todavía le quedaban días, el nuevo empieza al terminar esos.
+- **Perfil**: todo de esa persona en una vista: código, si ya creó su cuenta, sus periodos, sus pagos, sus cursos con el avance y certificados, y cuántas veces abrió materiales en los últimos 30 días.
 - **Pagos**: el historial de esa persona.
 - **Editar**: corregir nombre o correo (el correo ya no se puede cambiar si la persona creó su cuenta).
 - **Revocar**: deja de entrar al instante. El motivo que escribas lo verá al intentar ingresar. **Restaurar** lo revierte.

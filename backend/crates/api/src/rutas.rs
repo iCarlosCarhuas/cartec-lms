@@ -69,6 +69,7 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/autorizados/{id}/renovar", post(renovar_acceso))
         .route("/v1/autorizados/{id}/revocar", post(revocar_acceso))
         .route("/v1/autorizados/{id}/restaurar", post(restaurar_acceso))
+        .route("/v1/autorizados/{id}/perfil", get(perfil_alumno))
         .route("/v1/instituciones/{slug}/pagos", get(pagos))
         .route("/v1/instituciones/{slug}/planes", get(planes).post(crear_plan))
         .route("/v1/planes/{id}/activo", post(activar_plan))
@@ -384,6 +385,10 @@ async fn revocar_acceso(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String
 async fn restaurar_acceso(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>) -> RespuestaApi<StatusCode> {
     lms.restaurar_acceso(&ctx, &id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn perfil_alumno(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>) -> RespuestaApi<Json<PerfilAlumnoOut>> {
+    Ok(Json(lms.perfil_alumno(&ctx, &id).await?.into()))
 }
 
 async fn pagos(

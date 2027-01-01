@@ -32,6 +32,7 @@ struct FilaEstado {
 #[derive(Deserialize)]
 struct FilaAutorizado {
     id: Uuid,
+    codigo: String,
     email: String,
     nombre: String,
     cuenta_creada: bool,
@@ -123,6 +124,7 @@ impl RepositorioAcceso for ClienteAmplify {
             .map(|f| {
                 Ok(Autorizado {
                     id: AutorizadoId(f.id),
+                    codigo: f.codigo,
                     email: f.email,
                     nombre: f.nombre,
                     cuenta_creada: f.cuenta_creada,
@@ -175,6 +177,71 @@ impl RepositorioAcceso for ClienteAmplify {
             .rpc(ctx, "editar_autorizado", json!({ "p_autorizado": autorizado.0, "p_nombre": nombre.as_str(), "p_email": email.as_str() }))
             .await?;
         Ok(())
+    }
+
+    async fn perfil_alumno(&self, ctx: &Contexto, autorizado: AutorizadoId) -> Resultado<dominio::acceso::PerfilAlumno> {
+        use dominio::acceso::{CursoPerfil, PerfilAlumno, PeriodoPerfil};
+        #[derive(Deserialize)]
+        struct Periodo {
+            plan: String,
+            inicio: String,
+            vence: String,
+            cancelada: bool,
+        }
+        #[derive(Deserialize)]
+        struct Curso {
+            curso_id: String,
+            titulo: String,
+            inscrito_en: String,
+            lecciones: i64,
+            completadas: i64,
+            certificado: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Fila {
+            id: Uuid,
+            codigo: String,
+            email: String,
+            nombre: String,
+            cuenta_creada: bool,
+            alta: String,
+            revocado_en: Option<String>,
+            motivo_revocacion: Option<String>,
+            periodos: Vec<Periodo>,
+            cursos: Vec<Curso>,
+            aperturas_30_dias: i64,
+            ultima_apertura: Option<String>,
+        }
+        let f: Fila = self.rpc(ctx, "perfil_alumno", json!({ "p_autorizado": autorizado.0 })).await?;
+        Ok(PerfilAlumno {
+            id: AutorizadoId(f.id),
+            codigo: f.codigo,
+            email: f.email,
+            nombre: f.nombre,
+            cuenta_creada: f.cuenta_creada,
+            alta: f.alta,
+            revocado_en: f.revocado_en,
+            motivo_revocacion: f.motivo_revocacion,
+            periodos: f
+                .periodos
+                .into_iter()
+                .map(|p| PeriodoPerfil { plan: p.plan, inicio: p.inicio, vence: p.vence, cancelada: p.cancelada })
+                .collect(),
+            cursos: f
+                .cursos
+                .into_iter()
+                .map(|c| CursoPerfil {
+                    curso_id: c.curso_id,
+                    titulo: c.titulo,
+                    inscrito_en: c.inscrito_en,
+                    lecciones: c.lecciones.max(0) as u64,
+                    completadas: c.completadas.max(0) as u64,
+                    certificado: c.certificado,
+                })
+                .collect(),
+            aperturas_30_dias: f.aperturas_30_dias.max(0) as u64,
+            ultima_apertura: f.ultima_apertura,
+        })
     }
 
     async fn pagos(&self, ctx: &Contexto, tenant: TenantId, autorizado: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>> {

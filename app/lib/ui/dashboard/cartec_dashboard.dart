@@ -136,6 +136,16 @@ class _AccesosState extends State<_Accesos> {
         'Acceso de ${a.nombre} desactivado. Ya no puede entrar.');
   }
 
+  Future<void> _verPerfil(AlumnoAutorizado a) => showDialog<void>(
+        context: context,
+        builder: (d) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
+            child: _PerfilAlumno(dep: widget.dep, alumno: a),
+          ),
+        ),
+      );
+
   Future<void> _verPagos(AlumnoAutorizado a) => showDialog<void>(
         context: context,
         builder: (d) => AlertDialog(
@@ -168,7 +178,9 @@ class _AccesosState extends State<_Accesos> {
           final q = _buscar.trim().toLowerCase();
           final lista = q.isEmpty
               ? todos
-              : todos.where((a) => a.email.contains(q) || a.nombre.toLowerCase().contains(q)).toList();
+              : todos
+                  .where((a) => a.codigo.toLowerCase().contains(q) || a.email.contains(q) || a.nombre.toLowerCase().contains(q))
+                  .toList();
           final porVencer = todos.where((a) => a.estado == 'por_vencer').length;
           final vencidos = todos.where((a) => a.estado == 'vencido').length;
           final vigentes = todos.where((a) => a.estado == 'vigente' || a.estado == 'por_vencer').length;
@@ -188,7 +200,7 @@ class _AccesosState extends State<_Accesos> {
                     SizedBox(
                       width: 320,
                       child: TextField(
-                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Buscar por correo o nombre'),
+                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Buscar por código, correo o nombre'),
                         onChanged: (v) => setState(() => _buscar = v),
                       ),
                     ),
@@ -203,6 +215,9 @@ class _AccesosState extends State<_Accesos> {
                             Expanded(child: Text(a.nombre, style: Theme.of(context).textTheme.titleMedium)),
                             _insigniaAcceso(a),
                           ]),
+                          if (a.codigo.isNotEmpty)
+                            SelectableText(a.codigo,
+                                style: const TextStyle(fontWeight: FontWeight.w700, color: ColoresCartec.doradoTexto, letterSpacing: 0.5)),
                           Text(a.email, style: const TextStyle(color: ColoresCartec.gris)),
                           const SizedBox(height: Espacio.xs),
                           Text(a.vence == null
@@ -219,6 +234,8 @@ class _AccesosState extends State<_Accesos> {
                                 icon: const Icon(Icons.autorenew),
                                 label: const Text('Renovar y registrar pago'),
                               ),
+                            OutlinedButton.icon(
+                                onPressed: () => _verPerfil(a), icon: const Icon(Icons.badge_outlined), label: const Text('Perfil')),
                             OutlinedButton.icon(
                                 onPressed: () => _verPagos(a), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Pagos')),
                             OutlinedButton.icon(
@@ -250,6 +267,97 @@ class _AccesosState extends State<_Accesos> {
               ),
             ]),
           );
+        },
+      );
+}
+
+/// Todo de un alumno en una vista: código, acceso, periodos, pagos, cursos
+/// con su avance y cuánto abre los materiales.
+class _PerfilAlumno extends StatelessWidget {
+  const _PerfilAlumno({required this.dep, required this.alumno});
+  final Dependencias dep;
+  final AlumnoAutorizado alumno;
+
+  Widget _titulo(BuildContext context, String t) => Padding(
+        padding: const EdgeInsets.only(top: Espacio.l, bottom: Espacio.s),
+        child: Text(t, style: Theme.of(context).textTheme.titleMedium),
+      );
+
+  @override
+  Widget build(BuildContext context) => VistaAsincrona<(PerfilAlumno, List<PagoHistorial>)>(
+        cargar: () async => (await dep.repo.perfilAlumno(alumno.id), await dep.repo.pagos(autorizadoId: alumno.id)),
+        construir: (context, datos, _) {
+          final (p, pagos) = datos;
+          return ListView(padding: const EdgeInsets.all(Espacio.xl), shrinkWrap: true, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: ColoresCartec.azulMarino,
+                child: Text(p.nombre.isEmpty ? '?' : p.nombre.characters.first.toUpperCase(),
+                    style: const TextStyle(color: ColoresCartec.crema, fontSize: 22, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: Espacio.l),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.nombre, style: Theme.of(context).textTheme.titleLarge),
+                  SelectableText(p.codigo,
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: ColoresCartec.doradoTexto, letterSpacing: 0.5)),
+                  SelectableText(p.email, style: const TextStyle(color: ColoresCartec.gris)),
+                ]),
+              ),
+              IconButton(tooltip: 'Cerrar', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ]),
+            const SizedBox(height: Espacio.m),
+            Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
+              _insigniaAcceso(alumno),
+              Insignia(p.cuentaCreada ? 'Cuenta creada' : 'Sin cuenta todavía',
+                  tono: p.cuentaCreada ? TonoInsignia.exito : TonoInsignia.neutro),
+              Insignia('Alta ${fechaCorta(p.alta)}', tono: TonoInsignia.neutro),
+            ]),
+            if (p.motivoRevocacion != null) ...[
+              const SizedBox(height: Espacio.s),
+              Text('Revocado el ${fechaCorta(p.revocadoEn)}: ${p.motivoRevocacion}'),
+            ],
+            _titulo(context, 'Periodos'),
+            if (p.periodos.isEmpty) const Text('Sin periodos.', style: TextStyle(color: ColoresCartec.gris)),
+            for (final x in p.periodos)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(x.cancelada ? Icons.cancel_outlined : Icons.event_available_outlined),
+                title: Text('${x.plan}: del ${fechaCorta(x.inicio)} al ${fechaCorta(x.vence)}'),
+                subtitle: x.cancelada ? const Text('Cancelado') : null,
+              ),
+            _titulo(context, 'Pagos'),
+            if (pagos.isEmpty) const Text('Sin pagos registrados.', style: TextStyle(color: ColoresCartec.gris)),
+            for (final x in pagos) _FilaPago(p: x),
+            _titulo(context, 'Cursos'),
+            if (p.cursos.isEmpty)
+              Text(p.cuentaCreada ? 'Todavía no se inscribe en ningún curso.' : 'Verá sus cursos cuando cree su cuenta.',
+                  style: const TextStyle(color: ColoresCartec.gris)),
+            for (final c in p.cursos)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Espacio.m),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(c.titulo, style: const TextStyle(fontWeight: FontWeight.w600))),
+                    if (c.certificado != null)
+                      Insignia('Certificado', tono: TonoInsignia.exito, icono: Icons.workspace_premium_outlined),
+                  ]),
+                  const SizedBox(height: Espacio.xs),
+                  LinearProgressIndicator(
+                    value: c.lecciones == 0 ? 0 : c.completadas / c.lecciones,
+                    semanticsLabel: 'Avance en ${c.titulo}',
+                  ),
+                  Text('${c.completadas} de ${c.lecciones} lecciones · desde ${fechaCorta(c.inscritoEn)}',
+                      style: const TextStyle(color: ColoresCartec.gris)),
+                ]),
+              ),
+            _titulo(context, 'Materiales'),
+            Text(p.aperturas30Dias == 0
+                ? 'No abrió materiales en los últimos 30 días.'
+                : 'Abrió materiales ${p.aperturas30Dias} veces en los últimos 30 días (la última, el ${fechaCorta(p.ultimaApertura)}).'),
+          ]);
         },
       );
 }

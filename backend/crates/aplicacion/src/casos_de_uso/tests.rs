@@ -265,6 +265,23 @@ impl RepositorioAcceso for Falso {
     async fn pagos(&self, _c: &Contexto, _t: TenantId, _a: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>> {
         Ok(vec![])
     }
+    async fn perfil_alumno(&self, _c: &Contexto, a: AutorizadoId) -> Resultado<dominio::acceso::PerfilAlumno> {
+        self.reg.anotar("perfil");
+        Ok(dominio::acceso::PerfilAlumno {
+            id: a,
+            codigo: "CAR-2027-0001".into(),
+            email: "ana@cartec.pe".into(),
+            nombre: "Ana".into(),
+            cuenta_creada: true,
+            alta: "2027-01-01".into(),
+            revocado_en: None,
+            motivo_revocacion: None,
+            periodos: vec![],
+            cursos: vec![],
+            aperturas_30_dias: 0,
+            ultima_apertura: None,
+        })
+    }
     async fn planes(&self, _c: &Contexto, _t: TenantId) -> Resultado<Vec<Plan>> {
         Ok(vec![])
     }
@@ -767,4 +784,14 @@ async fn un_bot_que_insiste_recibe_demasiados_intentos_sin_tocar_auth() {
     let e = lms.ingresar("ok@cartec.pe", "una-clave-larga", Some("cartec"), Some("bot-ip")).await.unwrap_err();
     assert_eq!(e, ErrorDominio::DemasiadosIntentos);
     assert!(reg.vistas().is_empty(), "ni el registro ni Auth: {:?}", reg.vistas());
+}
+
+#[tokio::test]
+async fn perfil_del_alumno_exige_sesion_y_un_id_valido() {
+    let (lms, reg) = lms(true, 1, false);
+    assert!(lms.perfil_alumno(&Contexto::visitante(), "00000000-0000-0000-0000-000000000000").await.is_err());
+    assert!(matches!(lms.perfil_alumno(&ctx(), "no-es-id").await, Err(ErrorDominio::Validacion(_))));
+    let p = lms.perfil_alumno(&ctx(), "00000000-0000-0000-0000-000000000000").await.unwrap();
+    assert_eq!(p.codigo, "CAR-2027-0001");
+    assert_eq!(reg.vistas().iter().filter(|v| *v == "perfil").count(), 1, "solo llega a la base con sesión e id válido");
 }

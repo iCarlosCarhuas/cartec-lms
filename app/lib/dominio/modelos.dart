@@ -351,12 +351,13 @@ String dinero(int centimos, [String moneda = 'PEN']) {
 
 /// Un correo autorizado por la academia, con su último periodo.
 class AlumnoAutorizado {
-  final String id, email, nombre, estado;
+  final String id, codigo, email, nombre, estado;
   final bool cuentaCreada;
   final String? plan, inicio, vence, motivoRevocacion;
   final int? diasRestantes;
   AlumnoAutorizado.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
+        codigo = (j['codigo'] as String?) ?? '',
         email = j['email'] as String,
         nombre = j['nombre'] as String,
         cuentaCreada = j['cuenta_creada'] as bool,
@@ -425,4 +426,39 @@ class PeriodoDado {
   PeriodoDado.fromJson(Map<String, dynamic> j)
       : inicio = j['inicio'] as String,
         vence = j['vence'] as String;
+}
+
+/// Perfil de un alumno en el dashboard (solo admin).
+class PerfilAlumno {
+  final String id, codigo, email, nombre, alta;
+  final bool cuentaCreada;
+  final String? revocadoEn, motivoRevocacion, ultimaApertura;
+  final List<({String plan, String inicio, String vence, bool cancelada})> periodos;
+  final List<({String titulo, String inscritoEn, int lecciones, int completadas, String? certificado})> cursos;
+  final int aperturas30Dias;
+  PerfilAlumno.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        codigo = j['codigo'] as String,
+        email = j['email'] as String,
+        nombre = j['nombre'] as String,
+        alta = j['alta'] as String,
+        cuentaCreada = j['cuenta_creada'] as bool,
+        revocadoEn = j['revocado_en'] as String?,
+        motivoRevocacion = j['motivo_revocacion'] as String?,
+        ultimaApertura = j['ultima_apertura'] as String?,
+        aperturas30Dias = (j['aperturas_30_dias'] as num).toInt(),
+        periodos = [
+          for (final p in (j['periodos'] as List).cast<Map<String, dynamic>>())
+            (plan: p['plan'] as String, inicio: p['inicio'] as String, vence: p['vence'] as String, cancelada: p['cancelada'] as bool),
+        ],
+        cursos = [
+          for (final c in (j['cursos'] as List).cast<Map<String, dynamic>>())
+            (
+              titulo: c['titulo'] as String,
+              inscritoEn: c['inscrito_en'] as String,
+              lecciones: (c['lecciones'] as num).toInt(),
+              completadas: (c['completadas'] as num).toInt(),
+              certificado: c['certificado'] as String?,
+            ),
+        ];
 }

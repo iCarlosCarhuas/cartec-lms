@@ -191,7 +191,7 @@ class _MiembrosState extends State<_Miembros> {
                 ]),
                 const SizedBox(height: Espacio.l),
                 const Text(
-                  'Toca un rol para darlo o quitarlo. Los alumnos nuevos entran solos al registrarse.',
+                  'Toca un rol para darlo o quitarlo. Los alumnos entran cuando registras su correo en el Dashboard.',
                   style: TextStyle(color: ColoresCartec.gris),
                 ),
                 const SizedBox(height: Espacio.l),

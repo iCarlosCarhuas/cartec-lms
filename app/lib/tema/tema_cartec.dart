@@ -154,8 +154,11 @@ ThemeData temaCartec() {
       secondarySelectedColor: ColoresCartec.azulMarino,
       checkmarkColor: ColoresCartec.crema,
       side: const BorderSide(color: ColoresCartec.doradoClaro),
-      labelStyle: const TextStyle(color: ColoresCartec.azulMarino, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: const TextStyle(color: ColoresCartec.crema, fontWeight: FontWeight.w600),
+      // El color del texto depende de si el chip está marcado: sin esto, un
+      // FilterChip marcado pintaba texto azul sobre fondo azul (invisible).
+      labelStyle: TextStyle(color: _textoChip, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: TextStyle(color: _textoChip, fontWeight: FontWeight.w600),
+      iconTheme: IconThemeData(color: _textoChip, size: 18),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     navigationRailTheme: const NavigationRailThemeData(
@@ -201,3 +204,6 @@ ThemeData temaCartec() {
     focusColor: ColoresCartec.doradoClaro.withValues(alpha: 0.6),
   );
 }
+
+final _textoChip = WidgetStateColor.resolveWith(
+    (estados) => estados.contains(WidgetState.selected) ? ColoresCartec.crema : ColoresCartec.azulMarino);

@@ -208,3 +208,42 @@ do $$ begin
   assert (select count(*) from public.bitacora where entidad in ('alumnos_autorizados', 'suscripciones', 'pagos')) >= 8,
          'autorizar, renovar, revocar y pagar quedan en la bitácora';
 end $$;
+
+-- 13. Código de estudiante y perfil (migración 12) ---------------------
+reset role;
+do $$
+declare v_t uuid := (select id from public.tenants where slug = 'cartec');
+begin
+  assert (select count(*) from public.alumnos_autorizados where codigo !~ '^CAR-[0-9]{4}-[0-9]{4}$') = 0, 'todos tienen código CAR-AAAA-NNNN';
+  assert (select count(distinct codigo) = count(*) from public.alumnos_autorizados where tenant_id = v_t), 'códigos únicos';
+end $$;
+-- El código no se puede cambiar, ni a mano
+update public.alumnos_autorizados set codigo = 'CAR-1999-9999' where email = 'alumno-a@prueba.pe';
+do $$ begin
+  assert (select codigo from public.alumnos_autorizados where email = 'alumno-a@prueba.pe') <> 'CAR-1999-9999', 'el código no cambia';
+end $$;
+set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+do $$
+declare v_id uuid := (select id from public.autorizados_de((select id from public.tenants where slug='cartec')) where email = 'alumno-a@prueba.pe');
+        v jsonb;
+begin
+  assert (select codigo from public.autorizados_de((select id from public.tenants where slug='cartec')) where id = v_id) like 'CAR-%', 'la lista trae el código';
+  insert into pruebas.memo values ('autorizado_a', v_id::text);
+  v := public.perfil_alumno(v_id);
+  assert v->>'codigo' like 'CAR-%', 'el perfil trae el código';
+  assert jsonb_array_length(v->'periodos') >= 1, 'y sus periodos';
+  assert jsonb_typeof(v->'cursos') = 'array', 'y sus cursos';
+  -- Un alta nueva recibe el siguiente número
+  perform public.autorizar_alumno((select id from public.tenants where slug='cartec'), 'Nuevo-Codigo@prueba.pe', 'Nuevo Código',
+                                  (select id from public.planes limit 1));
+  assert (select codigo from public.alumnos_autorizados where email = 'nuevo-codigo@prueba.pe') ~ '^CAR-[0-9]{4}-[0-9]{4}$', 'alta con código';
+end $$;
+set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
+select pruebas.espera_error($q$select public.perfil_alumno((select valor::uuid from pruebas.memo where clave = 'autorizado_a'))$q$, 'NO_EXISTE');
+do $$ begin
+  assert public.mi_codigo_estudiante((select id from public.tenants where slug='cartec')) like 'CAR-%', 'el alumno ve su código';
+end $$;
+reset role; set request.jwt.claims = '{"sub":"docente-otra"}'; set role authenticated;
+select pruebas.espera_error($q$select public.perfil_alumno((select valor::uuid from pruebas.memo where clave = 'autorizado_a'))$q$, 'NO_EXISTE');
+reset role;
+\echo 'Pruebas de código de estudiante pasaron'

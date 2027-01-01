@@ -29,6 +29,8 @@ Reglas de diseño que se repiten en todas las tablas:
 - **Dinero en céntimos** (`monto_centimos integer`) y moneda aparte: nunca `float` para plata.
 - **Preparado para crecer sin rehacer**: `pagos` ya tiene `origen` (manual | pasarela), `proveedor` e `id_externo` único. Conectar Culqi o Mercado Pago es agregar un webhook que inserte pagos.
 
+**Códigos legibles (código de estudiante).** El `id` (uuid) sigue siendo la llave; el código `CAR-2027-0001` es una llave *alternativa* para personas: `unique (tenant_id, codigo)` y un `check` con su formato. Lo genera un trigger con un contador por academia y año (`private.contadores`, un `insert … on conflict do update` que bloquea solo esa fila), no con `max()+1`, que repite números cuando dos admins guardan a la vez. El trigger también impide cambiarlo: un código que ya se entregó nunca se reasigna.
+
 > **Regla que te llevas:** diseña las tablas antes que las pantallas; lo que se puede calcular no se guarda; el dinero en enteros.
 
 ## 2. Multitenant con RLS: la base decide quién ve qué

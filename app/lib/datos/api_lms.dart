@@ -53,6 +53,7 @@ abstract class RepositorioLms {
   Future<void> revocarAcceso(String id, {String? motivo});
   Future<void> restaurarAcceso(String id);
   Future<List<PagoHistorial>> pagos({String? autorizadoId});
+  Future<PerfilAlumno> perfilAlumno(String autorizadoId);
   Future<List<PlanSuscripcion>> planes();
   Future<String> crearPlan({required String nombre, required int duracionDias, required int precioCentimos});
   Future<void> activarPlan(String planId, bool activo);
@@ -291,6 +292,10 @@ class ApiLms implements RepositorioLms {
 
   @override
   Future<void> restaurarAcceso(String id) => _pedir('POST', '/v1/autorizados/${Uri.encodeComponent(id)}/restaurar');
+
+  @override
+  Future<PerfilAlumno> perfilAlumno(String autorizadoId) async => PerfilAlumno.fromJson(
+      await _pedir('GET', '/v1/autorizados/${Uri.encodeComponent(autorizadoId)}/perfil') as Map<String, dynamic>);
 
   @override
   Future<List<PagoHistorial>> pagos({String? autorizadoId}) async => _lista(

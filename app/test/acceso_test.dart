@@ -157,6 +157,31 @@ void main() {
     expect(find.textContaining('30/01/2027'), findsOneWidget);
   });
 
+  testWidgets('admin busca por código y abre el perfil del alumno', (t) async {
+    final (d, repo) = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', roles: ['admin'], puedeEnsenar: true, esAdmin: true),
+    );
+    await _abrir(t, d, '/cartec-dashboard');
+    expect(find.text('CAR-2027-0007'), findsOneWidget, reason: 'el código se ve en la tarjeta');
+    await t.enterText(find.widgetWithText(TextField, 'Buscar por código, correo o nombre'), 'car-2027-0007');
+    await t.pumpAndSettle();
+    expect(find.text('Beto Ríos'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Buscar por código, correo o nombre'), 'CAR-2027-9999');
+    await t.pumpAndSettle();
+    expect(find.text('Beto Ríos'), findsNothing);
+    await t.enterText(find.widgetWithText(TextField, 'Buscar por código, correo o nombre'), '0007');
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(OutlinedButton, 'Perfil'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas, contains('perfil:a1'));
+    expect(find.text('Cinemática'), findsOneWidget);
+    expect(find.textContaining('4 de 10 lecciones'), findsOneWidget);
+    expect(find.textContaining('12 veces'), findsOneWidget);
+    expect(find.text('Periodos'), findsOneWidget);
+    expect(find.text('Pagos'), findsWidgets);
+  });
+
   testWidgets('un docente que escribe /cartec-dashboard vuelve al inicio', (t) async {
     final (d, repo) = await _dep(
       sesion: 's',

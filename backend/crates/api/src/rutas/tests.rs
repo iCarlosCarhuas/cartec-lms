@@ -89,6 +89,9 @@ impl RepositorioAcceso for Caido {
     async fn pagos(&self, _: &Contexto, _: TenantId, _: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>> {
         caido()
     }
+    async fn perfil_alumno(&self, _: &Contexto, _: AutorizadoId) -> Resultado<dominio::acceso::PerfilAlumno> {
+        caido()
+    }
     async fn planes(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Plan>> {
         caido()
     }

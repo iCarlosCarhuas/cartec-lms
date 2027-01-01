@@ -37,7 +37,7 @@ class RepoFalso implements RepositorioLms {
     llamadas.add('autorizados');
     return [
       AlumnoAutorizado.fromJson({
-        'id': 'a1', 'email': 'beto@correo.pe', 'nombre': 'Beto Ríos', 'cuenta_creada': true, 'plan': 'Mensual',
+        'id': 'a1', 'codigo': 'CAR-2027-0007', 'email': 'beto@correo.pe', 'nombre': 'Beto Ríos', 'cuenta_creada': true, 'plan': 'Mensual',
         'inicio': '2026-12-05', 'vence': '2027-01-03', 'estado': 'por_vencer', 'dias_restantes': 2, 'motivo_revocacion': null,
       }),
     ];
@@ -64,6 +64,22 @@ class RepoFalso implements RepositorioLms {
 
   @override
   Future<void> restaurarAcceso(String id) async => llamadas.add('restaurar:$id');
+
+  @override
+  Future<PerfilAlumno> perfilAlumno(String autorizadoId) async {
+    llamadas.add('perfil:$autorizadoId');
+    return PerfilAlumno.fromJson({
+      'id': autorizadoId, 'codigo': 'CAR-2027-0007', 'email': 'beto@correo.pe', 'nombre': 'Beto Ríos',
+      'alta': '2026-12-05T10:00:00Z', 'cuenta_creada': true, 'revocado_en': null, 'motivo_revocacion': null,
+      'ultima_apertura': '2027-01-01T12:00:00Z', 'aperturas_30_dias': 12,
+      'periodos': [
+        {'plan': 'Mensual', 'inicio': '2026-12-05', 'vence': '2027-01-03', 'cancelada': false},
+      ],
+      'cursos': [
+        {'titulo': 'Cinemática', 'inscrito_en': '2026-12-06T10:00:00Z', 'lecciones': 10, 'completadas': 4, 'certificado': null},
+      ],
+    });
+  }
 
   @override
   Future<List<PagoHistorial>> pagos({String? autorizadoId}) async => [
