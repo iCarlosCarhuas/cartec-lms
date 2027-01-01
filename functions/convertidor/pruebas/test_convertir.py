@@ -35,7 +35,7 @@ def evento(clave):
 
 
 def pdf_de_prueba() -> bytes:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, JpegImagePlugin  # noqa: F401  (Pillow 12.2 no lo registra solo al guardar PDF)
 
     paginas = []
     for n in (1, 2):

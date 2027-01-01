@@ -84,6 +84,7 @@ def mosaicos_de_pdf(ruta_pdf: str, carpeta: str) -> list[dict]:
     posición). No deja el PDF ni el texto en ningún lado.
     """
     import pypdfium2 as pdfium  # importación tardía: el de video no lo necesita
+    from PIL import JpegImagePlugin  # noqa: F401  (registra JPEG aunque Pillow cargue plugins tarde)
 
     doc = pdfium.PdfDocument(ruta_pdf)
     try:
