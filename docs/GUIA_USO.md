@@ -1,0 +1,52 @@
+# Guía de uso del aula virtual de CARTEC
+
+Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada uno ve solo su parte del menú.
+
+## Admin
+
+**Dar acceso a un alumno** (después de que pague):
+
+1. Entra a **Dashboard** (`/cartec-dashboard`).
+2. La primera vez, ve a **Planes** y crea uno, por ejemplo "Mensual", 30 días, con su precio.
+3. En **Accesos → Nuevo acceso**, escribe el correo con el que la persona creará su cuenta y su nombre. Elige el plan, desde cuándo, el método de pago (Yape, Plin, efectivo, transferencia...) y el número de operación si lo hay.
+4. Avísale que ya puede entrar a **Crear cuenta** con ese correo. Le llegará un enlace de "CARTEC Aula Virtual" para verificarlo.
+
+**Cada tarjeta de Accesos** muestra su estado: *Vigente*, *Vence en N días* (desde 7 días antes), *Vencido*, *Revocado* o *Empieza pronto*. Desde ahí:
+
+- **Renovar y registrar pago**: suma otro periodo. Si todavía le quedaban días, el nuevo empieza al terminar esos.
+- **Pagos**: el historial de esa persona.
+- **Editar**: corregir nombre o correo (el correo ya no se puede cambiar si la persona creó su cuenta).
+- **Revocar**: deja de entrar al instante. El motivo que escribas lo verá al intentar ingresar. **Restaurar** lo revierte.
+
+**Pagos**: todos los pagos registrados y el total.
+
+**Equipo**: escribe un correo y elige *Docente* o *Admin*. Si ya tiene cuenta, el rol es inmediato; si no, lo recibe al crear su cuenta con ese correo. Docentes y admins no necesitan plan. Para quitar un rol: **Institución → Miembros y roles**.
+
+**Institución**: resultados por curso (inscritos, nota promedio, aprobación, certificados) y la lista de miembros.
+
+## Docente
+
+1. **Enseñar → Nuevo curso**: título, área y descripción. Queda como borrador (los alumnos no lo ven).
+2. **Editar**: agrega módulos y, dentro, lecciones de **Texto** o **Video** (pega el enlace de YouTube o Vimeo). **Ver como alumno** muestra cómo se verá.
+3. **Evaluaciones**: una por módulo y una final. La final es la que da el certificado. Cada pregunta con sus opciones y la correcta marcada.
+4. **Materiales**: guías, separatas o videos propios (PDF, Word, Excel, PowerPoint, imágenes, MP4). *Hoy está apagado hasta activar el almacenamiento; la app lo avisa.*
+5. **Publicar curso** cuando esté listo.
+6. **Notas**: avance, intentos y mejor nota de cada alumno. **Copiar como tabla** para pegar en Excel.
+
+## Alumno
+
+1. Tu correo lo registra la academia cuando pagas. Luego entra a **Crear cuenta** con ese mismo correo y abre el enlace que te llega (revisa spam).
+2. **Cursos**: elige uno e inscríbete.
+3. **Mi aprendizaje**: tus cursos en curso y terminados. Cada lección tiene **Marcar como completada** y botones para avanzar.
+4. Las evaluaciones muestran tu nota al enviar. Al aprobar la final recibes un **certificado** con un código.
+5. Cualquiera puede comprobar un certificado en **Certificados** (`/verificar`) con ese código.
+6. Desde 7 días antes de que venza tu acceso verás un aviso. Al vencer ya no podrás entrar a los cursos, pero tus certificados siguen siendo válidos.
+
+## Mensajes que pueden salir al ingresar
+
+| Mensaje | Qué significa | Qué hacer |
+|---|---|---|
+| Correo o contraseña incorrectos | Alguno de los dos está mal, o el correo no está registrado por la academia | Revisa los datos o usa "¿Olvidaste tu contraseña?" |
+| Verifica tu correo | Falta abrir el enlace de verificación | Ábrelo; si no lo tienes, ingresa con tu correo y contraseña y pulsa "Reenviar el enlace" |
+| No tienes acceso por ahora | La academia no registró el correo, lo revocó o venció el plan | Pide a la academia que registre o renueve tu acceso |
+| Hiciste muchos intentos seguidos | Límite de seguridad | Espera unos minutos |

@@ -1,0 +1,107 @@
+# Arquitectura del LMS de CARTEC (para reutilizar en otros SaaS)
+
+Este documento explica **por qué** el LMS está hecho así, para que copies las mismas decisiones en otro SaaS (una tienda, un sistema de citas, un CRM...). Cada sección termina con la regla que te llevas.
+
+```
+Flutter (web, luego móvil) ──HTTPS──▶ API Rust en Lambda ──token del usuario──▶ Amplify Data API ──▶ PostgreSQL 17 (RLS)
+                                          └───────── login (BFF) ─────────▶ Amplify Auth (Better Auth)
+```
+
+## 1. Primero los datos: esquema 3FN
+
+Se empezó por la base, no por las pantallas. Cada dato vive en **un solo lugar** y todo lo demás lo referencia por id.
+
+| Grupo | Tablas | Idea clave |
+|---|---|---|
+| Institución | `tenants`, `perfiles`, `roles`, `membresias` | Una persona puede estar en varias academias con distintos roles. El rol es una fila, no una columna. |
+| Catálogo | `categorias`, `cursos`, `modulos`, `lecciones`, `contenidos_leccion` | El contenido pesado (texto, video) va aparte de la lección, así listar un temario no carga todo. |
+| Aprendizaje | `inscripciones`, `progreso_lecciones`, vista `v_mi_avance` | El avance **se calcula** (vista), no se guarda: nunca se desincroniza. |
+| Evaluación | `evaluaciones`, `preguntas`, `opciones`, `respuestas_correctas`, `intentos`, `respuestas`, `certificados` | Las respuestas correctas están en su propia tabla, sin acceso para el alumno: no se pueden leer desde el navegador. |
+| Materiales | `materiales`, `tipos_archivo` | Los tipos permitidos y sus tamaños son datos (tabla), no un `if` en el código. |
+| Acceso y cobro | `planes`, `alumnos_autorizados`, `suscripciones`, `pagos`, `invitaciones_equipo` | El estado "vigente / vencido / por vencer" **no se guarda**: sale de comparar `vence` con la fecha de hoy. |
+| Auditoría | `bitacora` (particionada por mes), `private.intentos` (límite de pedidos) | Quién hizo qué, sin que nadie pueda borrarlo desde la app. |
+
+Reglas de diseño que se repiten en todas las tablas:
+
+- **`tenant_id` en toda tabla de negocio** y llaves compuestas `(id, tenant_id)`, para que una fila nunca apunte a otra academia aunque alguien adivine un id.
+- **Cada llave foránea tiene su índice** (la prueba `tests/sql/20_auditoria.sql` falla si falta uno).
+- **Restricciones en la base** (`check`, `unique`, `not null`), no solo en la app: la base es la última defensa.
+- **Dinero en céntimos** (`monto_centimos integer`) y moneda aparte: nunca `float` para plata.
+- **Preparado para crecer sin rehacer**: `pagos` ya tiene `origen` (manual | pasarela), `proveedor` e `id_externo` único. Conectar Culqi o Mercado Pago es agregar un webhook que inserte pagos.
+
+> **Regla que te llevas:** diseña las tablas antes que las pantallas; lo que se puede calcular no se guarda; el dinero en enteros.
+
+## 2. Multitenant con RLS: la base decide quién ve qué
+
+Todas las tablas tienen **Row Level Security**. La API llama a la base **con el token del usuario**, así que Postgres sabe quién es y filtra solo:
+
+- `private.mis_tenants()`, `private.tengo_rol(tenant, rol)`, `private.mis_inscripciones_activas()`: funciones pequeñas que usan todas las políticas.
+- Para un alumno, "pertenecer a la academia" exige además un periodo vigente (`private.vence_vigente`). Al vencer, **todas** las políticas lo cortan a la vez, sin ningún proceso nocturno.
+- Las acciones con reglas (inscribirse, enviar un intento, autorizar un alumno) son funciones `security definer` que revisan el rol adentro y toman el correo de `auth."user"`, **nunca de un parámetro** (un usuario no puede hacerse pasar por otro correo).
+- El esquema `private` no se expone por la Data API.
+
+Ocultar un botón en la app **no** es seguridad. Si alguien escribe `/cartec-dashboard` a mano o llama a la API directamente, la base le responde "sin permiso".
+
+> **Regla que te llevas:** en un SaaS multitenant, el aislamiento va en la base (RLS), no en el código de la API ni en la UI.
+
+## 3. Backend en Rust con arquitectura hexagonal (simplificada)
+
+Cuatro crates, cada uno solo conoce a los de adentro:
+
+```
+dominio  ←  aplicacion  ←  adaptador-amplify / adaptador-s3  ←  api
+(reglas)    (casos de uso    (hablan con Amplify Auth,           (HTTP con axum,
+             y puertos)       Data API, S3, CloudFront)           corre en Lambda)
+```
+
+- **dominio**: tipos que no pueden existir inválidos (`Email`, `Contrasena` de 10+ caracteres, `Slug`, `Fecha`, `NombrePersona`). Si compila, el dato ya está validado. Sin HTTP ni base.
+- **aplicacion**: los casos de uso (`registrar`, `ingresar`, `autorizar_alumno`...) y los **puertos**: traits como `ProveedorIdentidad` o `RepositorioAcceso`. No saben que existe Amplify.
+- **adaptadores**: implementan los puertos. Cambiar Amplify por Supabase o por tu propio Postgres es escribir otro adaptador; dominio y casos de uso no se tocan.
+- **api**: traduce HTTP ↔ casos de uso y errores de dominio ↔ códigos HTTP con un mensaje claro en español.
+
+Por qué conviene: los casos de uso se prueban con adaptadores falsos en milisegundos (hoy hay 113 pruebas en Rust), y las reglas de negocio no dependen del proveedor.
+
+> **Regla que te llevas:** el negocio en el centro, los proveedores en el borde, conectados por traits. "Simplificada" = sin capas extra que no aportan (no hay DTOs por capa ni inyección de dependencias con frameworks).
+
+## 4. Seguridad (OWASP Top 10)
+
+| Riesgo | Qué se hizo |
+|---|---|
+| A01 Control de acceso | RLS en todas las tablas, funciones con revisión de rol, `/cartec-dashboard` protegido en la API y la base. Pruebas SQL de cada regla (`tests/sql/`). |
+| A02 Criptografía | Solo HTTPS (HSTS en la API). Contraseñas las guarda Amplify Auth, nunca la API. Claves del limitador con sha256. |
+| A03 Inyección | Sin SQL armado con texto: todo pasa por la Data API con JSON o por funciones con parámetros. CSP en el sitio contra XSS. |
+| A04 Diseño inseguro | Solo correos autorizados crean cuenta. Los pasos que cuestan (mandar un correo) van detrás de la lista y de la contraseña. |
+| A05 Configuración | Cabeceras: CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`. Cuerpo máximo de 64 KB. CORS solo para el dominio de la app. |
+| A06 Componentes | Dependencias fijadas en `Cargo.lock` y `pubspec.lock`; `cargo audit` para revisar avisos. |
+| A07 Autenticación | Mismo mensaje para "correo no existe" y "contraseña mala", límite por IP y por correo, verificación de correo obligatoria, sesión que se cierra si el acceso venció. |
+| A08 Integridad | Despliegue por GitHub Actions con OIDC (sin llaves de AWS guardadas), solo desde `main`. |
+| A09 Registros | Logs en CloudWatch sin correos, contraseñas ni tokens; los detalles técnicos van al log, nunca al usuario. |
+| A10 SSRF | La API no descarga URLs que mande el usuario. De los videos solo se guarda el id de YouTube o Vimeo. |
+
+Lo que **no** se puede hacer con este hosting: Amplify Gen 3 no deja poner cabeceras HTTP a un sitio estático. Por eso la CSP va como `<meta>` (la inserta `scripts/desplegar.sh`), y `X-Frame-Options`/`frame-ancestors` del sitio no aplican (una `<meta>` no los admite). Con dominio propio y Cloudflare delante se pueden agregar sin costo.
+
+> **Regla que te llevas:** seguridad en capas: la base (RLS), la API (validación y límites) y el navegador (cabeceras). Ninguna capa confía en la de afuera.
+
+## 5. Datos masivos y rendimiento
+
+- **Archivos pesados nunca pasan por la Lambda**: el navegador sube directo a S3 con una URL firmada (en partes de 16 MiB si pasa de 64 MiB) y se ven por CloudFront con enlaces que vencen.
+- **Bitácora particionada por mes**: las consultas recientes no recorren años de historia, y se puede archivar por partición.
+- **Índices en cada FK y en los filtros frecuentes** (`tenant_id` + fecha).
+- **Vistas para lo derivado** (`v_mi_avance`) y funciones que devuelven solo lo que la pantalla muestra.
+- **Lambda arm64 con 256 MB** y un tope de 10 ejecuciones a la vez: el costo no puede dispararse por tráfico.
+
+## 6. Frontend Flutter
+
+- `lib/dominio`: modelos, `lib/datos`: cliente de la API detrás de una interfaz (`RepositorioLms`), `lib/estado`: sesión y perfil, `lib/ui`: pantallas por rol (`publico`, `alumno`, `docente`, `admin`, `dashboard`).
+- Las pruebas de pantalla usan un repositorio falso (`test/falsos.dart`): se prueban flujos completos sin red.
+- El menú se arma con `GET /v1/instituciones/{slug}/yo` (roles y vencimiento). Es comodidad, no seguridad.
+- Compilado a WebAssembly, sin CDN de terceros. La misma base de código sirve para Android, iOS y escritorio.
+
+## 7. Cómo copiar esto a otro SaaS
+
+1. Lista las entidades y sus relaciones en 3FN. Pon `tenant_id` en todo lo que sea de un cliente.
+2. Escribe las migraciones con RLS y una prueba SQL por regla antes de tocar la API.
+3. Crea el crate `dominio` con tipos que se validan solos, y `aplicacion` con los casos de uso y los puertos.
+4. Escribe un adaptador para tu proveedor (Amplify, Supabase, RDS...).
+5. La API solo traduce HTTP. La UI pinta lo que la API le da.
+6. Despliega por CI con OIDC, primero a un entorno de prueba.

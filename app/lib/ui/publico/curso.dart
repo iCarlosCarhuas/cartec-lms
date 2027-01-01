@@ -173,7 +173,7 @@ class _PantallaCursoState extends State<PantallaCurso> {
           ] else if (!conectado) ...[
             Text('¿Te interesa este curso?', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: Espacio.s),
-            const Text('Crea tu cuenta gratis o entra para inscribirte y guardar tu avance.',
+            const Text('Entra con tu cuenta de la academia para inscribirte y guardar tu avance. Si aún no tienes acceso, consulta con Academia CARTEC.',
                 style: TextStyle(color: ColoresCartec.gris)),
             const SizedBox(height: Espacio.l),
             FilledButton(
@@ -183,7 +183,7 @@ class _PantallaCursoState extends State<PantallaCurso> {
           ] else if (d.curso.estado == 'publicado') ...[
             Text('Empieza hoy', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: Espacio.s),
-            const Text('Inscribirte es gratis. Tu avance se guarda solo.', style: TextStyle(color: ColoresCartec.gris)),
+            const Text('Está incluido en tu acceso. Tu avance se guarda solo.', style: TextStyle(color: ColoresCartec.gris)),
             const SizedBox(height: Espacio.l),
             FilledButton.icon(
               onPressed: _inscribiendo ? null : _inscribirme,

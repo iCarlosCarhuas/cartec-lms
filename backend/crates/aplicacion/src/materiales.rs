@@ -162,7 +162,8 @@ impl Lms {
 pub struct AlmacenNoConfigurado;
 
 fn no_configurado<T>() -> Resultado<T> {
-    Err(ErrorDominio::NoDisponible("almacenamiento de archivos no configurado (MATERIALES_BUCKET)".into()))
+    // Un aviso claro para el docente, no un "el servicio no responde".
+    Err(ErrorDominio::Regla(dominio::ReglaIncumplida::AlmacenNoActivado))
 }
 
 #[async_trait]

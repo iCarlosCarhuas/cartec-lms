@@ -99,7 +99,13 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
                     ),
                   ),
                   const SizedBox(height: Espacio.l),
-                  if (visibles.isEmpty)
+                  if (visibles.isEmpty && _consulta.isEmpty && _area == null)
+                    const EstadoVacio(
+                      icono: Icons.auto_stories_outlined,
+                      titulo: 'Muy pronto, nuevos cursos',
+                      mensaje: 'Los docentes de la academia están preparando los primeros cursos. Vuelve en unos días.',
+                    )
+                  else if (visibles.isEmpty)
                     EstadoVacio(
                       icono: Icons.search_off,
                       titulo: 'No encontramos cursos',

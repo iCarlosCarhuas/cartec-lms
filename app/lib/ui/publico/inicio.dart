@@ -19,18 +19,24 @@ class PantallaInicio extends StatelessWidget {
         _Portada(dep: dep),
         Contenido(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Las cifras solo se muestran cuando ya hay cursos: una academia
+            // recién abierta no necesita presumir ceros.
             VistaAsincrona<Estadisticas>(
               cargar: dep.repo.estadisticas,
               esqueleto: const Padding(padding: EdgeInsets.all(Espacio.s), child: Esqueleto(alto: 84, radio: 14)),
-              construir: (_, s, _) => GrillaCifras(hijos: [
-                TarjetaCifra(icono: Icons.menu_book, valor: '${s.cursosActivos}', etiqueta: 'cursos activos'),
-                TarjetaCifra(icono: Icons.groups, valor: '${s.alumnos}', etiqueta: 'alumnos inscritos'),
-                TarjetaCifra(icono: Icons.workspace_premium, valor: '${s.certificados}', etiqueta: 'certificados emitidos'),
-                TarjetaCifra(
-                    icono: Icons.trending_up, valor: '${s.tasaAprobacion.toStringAsFixed(0)}%', etiqueta: 'de aprobación'),
-              ]),
+              construir: (_, s, _) => s.cursosActivos == 0
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: Espacio.xxxl),
+                      child: GrillaCifras(hijos: [
+                        TarjetaCifra(icono: Icons.menu_book, valor: '${s.cursosActivos}', etiqueta: 'cursos activos'),
+                        TarjetaCifra(icono: Icons.groups, valor: '${s.alumnos}', etiqueta: 'alumnos inscritos'),
+                        TarjetaCifra(icono: Icons.workspace_premium, valor: '${s.certificados}', etiqueta: 'certificados emitidos'),
+                        TarjetaCifra(
+                            icono: Icons.trending_up, valor: '${s.tasaAprobacion.toStringAsFixed(0)}%', etiqueta: 'de aprobación'),
+                      ]),
+                    ),
             ),
-            const SizedBox(height: Espacio.xxxl),
             const EncabezadoSeccion(titulo: 'Tres áreas, un mismo método', subtitulo: 'Elige por dónde empezar.'),
             const SizedBox(height: Espacio.l),
             const GrillaTarjetas(anchoMin: 260, hijos: [
@@ -108,7 +114,7 @@ class _Portada extends StatelessWidget {
           OutlinedButton(
             style: OutlinedButton.styleFrom(foregroundColor: ColoresCartec.crema, side: const BorderSide(color: ColoresCartec.doradoClaro)),
             onPressed: () => context.go('/registro'),
-            child: const Text('Crear mi cuenta gratis'),
+            child: const Text('Activar mi cuenta'),
           ),
         if (dep.perfil.puedeEnsenar)
           OutlinedButton.icon(

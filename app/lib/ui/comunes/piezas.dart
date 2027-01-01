@@ -173,7 +173,8 @@ class GrillaCifras extends StatelessWidget {
   final List<Widget> hijos;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final columnas = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 520 ? 2 : 1);
+        // En el celular, dos por fila: cuatro cifras una bajo otra ocupan toda la pantalla.
+        final columnas = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 300 ? 2 : 1);
         final ancho = (c.maxWidth - Espacio.l * (columnas - 1)) / columnas;
         return Wrap(spacing: Espacio.l, runSpacing: Espacio.l, children: [
           for (final h in hijos) SizedBox(width: ancho, child: h),
