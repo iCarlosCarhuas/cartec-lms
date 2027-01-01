@@ -253,6 +253,9 @@ async fn salud_y_cabeceras_de_seguridad() {
     assert_eq!(estado, StatusCode::OK);
     assert_eq!(cuerpo["ok"], true);
     assert_eq!(h["x-content-type-options"], "nosniff");
+    assert_eq!(h["x-frame-options"], "DENY");
+    assert!(h["strict-transport-security"].to_str().unwrap().starts_with("max-age="));
+    assert!(h.contains_key("permissions-policy"));
     assert_eq!(h["cache-control"], "no-store");
 }
 

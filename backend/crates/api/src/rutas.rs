@@ -105,6 +105,15 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
         .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
         .layer(SetResponseHeaderLayer::overriding(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=63072000; includeSubDomains"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
             HeaderName::from_static("content-security-policy"),
             HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
         ))
@@ -124,8 +133,6 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
 
 // ---------------------------- Identidad -------------------------------
 
-/// 201 con la sesión, o 202 cuando hay que verificar el correo antes de
-/// entrar (la app muestra "revisa tu correo").
 /// IP de quien llama, para el límite de intentos. En Lambda la pone la
 /// Function URL en X-Forwarded-For (la primera es la del cliente).
 fn ip_cliente(cabeceras: &HeaderMap) -> Option<String> {
@@ -135,6 +142,8 @@ fn ip_cliente(cabeceras: &HeaderMap) -> Option<String> {
 
 const INSTITUCION_POR_DEFECTO: &str = "cartec";
 
+/// 201 con la sesión, o 202 cuando hay que verificar el correo antes de
+/// entrar (la app muestra "revisa tu correo").
 async fn registro(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<RegistroIn>) -> RespuestaApi<Response> {
     let ip = ip_cliente(&cabeceras);
     Ok(match lms.registrar(&b.institucion, &b.email, &b.contrasena, &b.nombre, ip.as_deref()).await? {

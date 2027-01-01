@@ -53,6 +53,32 @@ compilar_web () {
   #         desde nuestro dominio, sin cargar nada de terceros.
   (cd app && flutter pub get >/dev/null && flutter build web --release --wasm --no-web-resources-cdn \
      --dart-define=API_URL="$api_url" --dart-define=INSTITUCION="$INSTITUCION")
+  poner_csp "$api_url"
+}
+
+# Content-Security-Policy del sitio (OWASP A03/A05). Amplify Gen 3 no deja
+# poner cabeceras a un sitio estático, así que va como <meta> en index.html.
+# Solo permite: nuestro dominio, la API, los videos de YouTube/Vimeo, los
+# archivos firmados de S3/CloudFront y las fuentes de respaldo de Flutter.
+# 'wasm-unsafe-eval' es obligatorio para WebAssembly; no habilita eval().
+poner_csp () {
+  local api_origen
+  api_origen=$(printf '%s' "$1" | sed -E 's#^(https?://[^/]+).*#\1#')
+  local csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob: https:; media-src 'self' blob: https://*.cloudfront.net; font-src 'self' data: https://fonts.gstatic.com; \
+connect-src 'self' $api_origen https://fonts.gstatic.com https://*.cloudfront.net https://*.amazonaws.com; \
+frame-src https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; \
+object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
+  local meta="<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\">"
+  local html=app/build/web/index.html
+  grep -q 'http-equiv="Content-Security-Policy"' "$html" && return 0
+  python3 - "$html" "$meta" <<'PY'
+import sys
+ruta, meta = sys.argv[1], sys.argv[2]
+texto = open(ruta, encoding="utf-8").read()
+open(ruta, "w", encoding="utf-8").write(texto.replace("<meta charset=\"UTF-8\">", "<meta charset=\"UTF-8\">\n  " + meta, 1))
+PY
+  grep -q 'http-equiv="Content-Security-Policy"' "$html" || { echo "No pude poner la CSP en index.html"; exit 1; }
 }
 
 echo "==> 0/5 App de Amplify"
