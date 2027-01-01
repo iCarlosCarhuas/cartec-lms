@@ -341,6 +341,8 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             materiales: Arc::new(FalsosMateriales::new(reg.clone())),
             almacen: Arc::new(FalsoAlmacen::new(reg.clone())),
             notificador: f,
+            ejercicios: Arc::new(FalsosEjercicios { reg: reg.clone(), cupo: Mutex::new(0) }),
+            generador: Arc::new(crate::puertos::GeneradorApagado),
         },
         reg,
     )
@@ -877,4 +879,100 @@ async fn pdf_convertido_llega_en_mosaicos_y_video_con_pase() {
     *almacen.manifest.lock().unwrap() = Some(br#"{"estado":"error","motivo":"PDF roto"}"#.to_vec());
     let e = l.enlace_material(&ctx(), id).await.unwrap();
     assert!(matches!(e.vista, crate::VistaMaterial::Original { .. }), "si falla, el original con marca de agua como antes");
+}
+
+// ----------------------------------------------------------------------
+// Práctica y Refuerzo
+// ----------------------------------------------------------------------
+
+const ORIGINAL: &str = "11111111-1111-1111-1111-111111111111";
+
+struct FalsosEjercicios {
+    reg: Arc<Registro>,
+    cupo: Mutex<u32>,
+}
+
+#[async_trait]
+impl RepositorioEjercicios for FalsosEjercicios {
+    async fn del_curso(&self, _: &Contexto, _: CursoId) -> Resultado<serde_json::Value> {
+        Ok(serde_json::json!([{
+            "id": ORIGINAL, "numero": 12, "enunciado": "Se suelta una piedra. ¿Cuánto cae en 3 s?", "nivel": "basico",
+            "estado": "publicado", "clave": "C", "solucion": "h = 45 m",
+            "opciones": [{"letra":"A","texto":"5 m"},{"letra":"B","texto":"20 m"},{"letra":"C","texto":"45 m"},{"letra":"D","texto":"80 m"},{"letra":"E","texto":"125 m"}]
+        }]))
+    }
+    async fn crear(&self, _: &Contexto, _: CursoId, _: &dominio::ejercicios::NuevoEjercicio, _: Option<&str>) -> Resultado<Uuid> {
+        Ok(Uuid::nil())
+    }
+    async fn crear_variante(&self, _: &Contexto, _: Uuid, e: &dominio::ejercicios::NuevoEjercicio, por_ia: bool) -> Resultado<Uuid> {
+        self.reg.anotar(format!("variante:{}:{}", if por_ia { "ia" } else { "docente" }, e.clave));
+        Ok(Uuid::new_v4())
+    }
+    async fn publicar(&self, _: &Contexto, _: Uuid, _: bool) -> Resultado<()> {
+        Ok(())
+    }
+    async fn borrar(&self, _: &Contexto, _: Uuid) -> Resultado<()> {
+        Ok(())
+    }
+    async fn revisar(&self, _: &Contexto, _: Uuid, l: char) -> Resultado<serde_json::Value> {
+        Ok(serde_json::json!({ "correcta": l == 'C' }))
+    }
+    async fn a_evaluacion(&self, _: &Contexto, _: Uuid, _: EvaluacionId) -> Resultado<Uuid> {
+        Ok(Uuid::nil())
+    }
+    async fn reservar_ia(&self, _: &Contexto, _: Uuid, n: u8) -> Resultado<u32> {
+        self.reg.anotar("reservar_ia");
+        let mut c = self.cupo.lock().unwrap();
+        if *c == 0 {
+            return Err(ErrorDominio::Regla(ReglaIncumplida::IaNoActivada));
+        }
+        *c = c.saturating_sub(n as u32);
+        Ok(*c)
+    }
+}
+
+/// IA falsa: propone una variante buena, una que copia el original y
+/// nada más (para ver que se filtra).
+struct GeneradorFalso(Arc<Registro>);
+
+#[async_trait]
+impl GeneradorEjercicios for GeneradorFalso {
+    async fn variantes(&self, p: &dominio::ejercicios::PedidoVariantes) -> Resultado<Vec<dominio::ejercicios::NuevoEjercicio>> {
+        self.0.anotar(format!("ia:{}:{}", p.cantidad, p.grado));
+        let ops: Vec<String> = ["10 m", "20 m", "45 m", "80 m", "125 m"].iter().map(|s| s.to_string()).collect();
+        Ok(vec![
+            dominio::ejercicios::NuevoEjercicio::parse("¿Cuánto cae en 4 s? (g = 10 m/s²)", "basico", &ops, "D", "h = 80 m").unwrap(),
+            p.original.clone(),
+        ])
+    }
+}
+
+#[tokio::test]
+async fn sin_cupo_de_ia_no_se_llama_a_ningun_proveedor() {
+    let (mut l, reg) = lms(true, 1, false);
+    l.generador = Arc::new(GeneradorFalso(reg.clone()));
+    let e = l.generar_variantes(&ctx(), CursoId(Uuid::nil()), ORIGINAL.parse().unwrap(), "5to de secundaria", 2, None, false).await;
+    assert_eq!(e, Err(ErrorDominio::Regla(ReglaIncumplida::IaNoActivada)));
+    assert!(reg.vistas().contains(&"reservar_ia".to_string()));
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("ia:")), "la IA no se llamó: cero costo");
+}
+
+#[tokio::test]
+async fn con_cupo_las_variantes_quedan_en_borrador_y_sin_copias_del_original() {
+    let (mut l, reg) = lms(true, 1, false);
+    l.ejercicios = Arc::new(FalsosEjercicios { reg: reg.clone(), cupo: Mutex::new(10) });
+    l.generador = Arc::new(GeneradorFalso(reg.clone()));
+    let ids =
+        l.generar_variantes(&ctx(), CursoId(Uuid::nil()), ORIGINAL.parse().unwrap(), "5to de secundaria", 2, None, false).await.unwrap();
+    assert_eq!(ids.len(), 1, "la que copia el original se descarta");
+    let v = reg.vistas();
+    let i_reserva = v.iter().position(|x| x == "reservar_ia").unwrap();
+    let i_ia = v.iter().position(|x| x.starts_with("ia:")).unwrap();
+    assert!(i_reserva < i_ia, "primero el cupo, después la IA");
+    assert!(v.contains(&"variante:ia:D".to_string()));
+    assert!(matches!(
+        l.generar_variantes(&ctx(), CursoId(Uuid::nil()), ORIGINAL.parse().unwrap(), "5to", 9, None, false).await,
+        Err(ErrorDominio::Validacion(_))
+    ));
+    assert!(l.revisar_ejercicio(&ctx(), Uuid::nil(), "z").await.is_err());
 }

@@ -7,6 +7,7 @@ pub mod acceso;
 pub mod aprendizaje;
 pub mod catalogo;
 pub mod certificado;
+pub mod ejercicios;
 pub mod errores;
 pub mod evaluacion;
 pub mod gestion;

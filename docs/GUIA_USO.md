@@ -66,6 +66,18 @@ Hasta activarlo, la base no te deja administrar (tu rol de docente sí sigue). D
 6. **Notas**: avance, intentos y mejor nota de cada alumno. **Copiar como tabla** para pegar en Excel.
 7. **Materiales → Quién abrió**: cuántas veces abrió cada alumno los materiales en los últimos 7 días. Si alguien aparece con "Revisar", puede estar descargando todo para repartirlo.
 
+### Práctica y refuerzo (docente)
+
+En el editor del curso, "Práctica y refuerzo":
+- **Nuevo ejercicio**: enunciado, alternativas A–E, clave, nivel, solución
+  y de dónde salió (fuente). Queda publicado en "Práctica".
+- **Agregar variante**: un ejercicio parecido con datos nuevos. Queda en
+  borrador dentro de "Refuerzo (N)"; al pulsar **Aprobar y publicar** los
+  alumnos lo ven como 12a, 12b…
+- **Generar con IA**: pide grado, cuántas y dificultad. Está apagado hasta
+  que la academia lo active; mientras tanto avisa y no crea nada.
+- **Solucionario**: cada original y, debajo, sus variantes.
+
 ## Alumno
 
 1. Tu correo lo registra la academia cuando pagas. Luego entra a **Crear cuenta** con ese mismo correo y abre el enlace que te llega (revisa spam).
@@ -75,6 +87,10 @@ Hasta activarlo, la base no te deja administrar (tu rol de docente sí sigue). D
 5. Cualquiera puede comprobar un certificado en **Certificados** (`/verificar`) con ese código.
 6. Los videos, PDF e imágenes se ven dentro del aula y llevan tu nombre y correo encima: son de uso personal.
 7. Desde 7 días antes de que venza tu acceso verás un aviso. Al vencer ya no podrás entrar a los cursos, pero tus certificados siguen siendo válidos.
+
+En cada curso, debajo del temario, el alumno tiene "Práctica" y, cuando
+el docente publica más, "Refuerzo". Elige una alternativa, pulsa
+**Revisar** y ve si acertó y la solución.
 
 ## Mensajes que pueden salir al ingresar
 

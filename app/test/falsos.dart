@@ -1,6 +1,7 @@
 import 'package:cartec_aula/datos/almacen.dart';
 import 'package:cartec_aula/datos/api_lms.dart';
 import 'package:cartec_aula/datos/subidor.dart';
+import 'package:cartec_aula/dominio/ejercicios.dart';
 import 'package:cartec_aula/dominio/materiales.dart';
 import 'package:cartec_aula/dominio/modelos.dart';
 
@@ -204,6 +205,45 @@ class RepoFalso implements RepositorioLms {
           {'id': 'e1', 'titulo': 'Examen final de cinemática', 'es_final': true, 'modulo_id': null}
         ],
       });
+
+  /// Lo que devuelve la base: el docente ve claves; el alumno no.
+  List<Map<String, dynamic>> ejerciciosJson = [];
+
+  @override
+  Future<List<Ejercicio>> ejercicios(String cursoId) async {
+    llamadas.add('ejercicios:$cursoId');
+    return [for (final j in ejerciciosJson) Ejercicio.fromJson(j)];
+  }
+
+  @override
+  Future<void> crearEjercicio(String cursoId, EjercicioNuevo e) async => llamadas.add('crearEjercicio:${e.clave}:${e.fuente}');
+
+  @override
+  Future<void> crearVariante(String origenId, EjercicioNuevo e) async => llamadas.add('crearVariante:$origenId:${e.clave}');
+
+  /// null = la IA está apagada en la academia.
+  int? creadasPorIa;
+
+  @override
+  Future<int> generarVariantes(String cursoId, String origenId, {required String grado, required int cantidad, String? nivel}) async {
+    llamadas.add('generar:$origenId:$cantidad');
+    if (creadasPorIa == null) {
+      throw const ErrorLms(422, 'IA_NO_ACTIVADA', 'La generación con IA no está activada en esta academia. Puedes agregar variantes a mano.');
+    }
+    return creadasPorIa!;
+  }
+
+  @override
+  Future<void> publicarEjercicio(String id, {bool publicar = true}) async => llamadas.add('publicar:$id:$publicar');
+
+  @override
+  Future<void> borrarEjercicio(String id) async => llamadas.add('borrarEjercicio:$id');
+
+  @override
+  Future<RevisionEjercicio> revisarEjercicio(String id, String letra) async {
+    llamadas.add('revisar:$id:$letra');
+    return RevisionEjercicio.fromJson({'correcta': letra == 'C', 'clave': 'C', 'solucion': 'h = 5·3² = 45 m'});
+  }
 
   @override
   Future<List<MaterialCurso>> materiales(String cursoId) async {

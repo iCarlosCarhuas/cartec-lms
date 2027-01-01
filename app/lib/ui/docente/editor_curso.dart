@@ -8,6 +8,7 @@ import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 import '../comunes/texto_leccion.dart';
 import '../publico/curso.dart' show duracion, iconoLeccion;
+import 'ejercicios_docente.dart';
 import 'materiales_docente.dart';
 
 /// Editor de un curso: módulos, lecciones, evaluaciones y publicación.
@@ -172,6 +173,8 @@ class _PantallaEditorCursoState extends State<PantallaEditorCurso> {
                 ),
                 const SizedBox(height: Espacio.xxl),
                 SeccionMaterialesDocente(dep: widget.dep, cursoId: widget.cursoId, modulos: d.modulos),
+                const SizedBox(height: Espacio.xxl),
+                SeccionEjerciciosDocente(dep: widget.dep, cursoId: widget.cursoId),
                 const SizedBox(height: Espacio.xxl),
                 EncabezadoSeccion(
                   titulo: 'Evaluaciones',

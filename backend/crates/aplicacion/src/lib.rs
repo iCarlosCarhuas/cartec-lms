@@ -7,6 +7,7 @@
 
 mod acceso;
 pub mod casos_de_uso;
+mod ejercicios;
 mod gestion;
 mod materiales;
 pub mod puertos;

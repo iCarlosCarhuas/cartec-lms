@@ -100,6 +100,14 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/materiales/{material}/completar", post(completar_subida))
         .route("/v1/materiales/{material}/cancelar", post(cancelar_subida))
         .route("/v1/materiales/{material}/enlace", get(enlace_material))
+        // Práctica y Refuerzo
+        .route("/v1/cursos/{curso}/ejercicios", get(ejercicios_del_curso).post(crear_ejercicio))
+        .route("/v1/ejercicios/{id}/variantes", post(crear_variante))
+        .route("/v1/ejercicios/{id}/variantes/generar", post(generar_variantes))
+        .route("/v1/ejercicios/{id}/publicar", post(publicar_ejercicio))
+        .route("/v1/ejercicios/{id}", delete(borrar_ejercicio))
+        .route("/v1/ejercicios/{id}/revisar", post(revisar_ejercicio))
+        .route("/v1/ejercicios/{id}/a-evaluacion", post(ejercicio_a_evaluacion))
         // Video HLS: sin cabecera de sesión (el reproductor no la manda);
         // los autoriza el pase firmado de /enlace, que vence en 2 h.
         .route("/v1/materiales/{material}/hls.m3u8", get(playlist_hls))
@@ -527,6 +535,80 @@ async fn cancelar_subida(
 ) -> RespuestaApi<StatusCode> {
     lms.cancelar_subida(&ctx, id(&material)?, b.upload_id.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn uuid_de(texto: &str) -> Result<uuid::Uuid, ErrorDominio> {
+    texto.parse().map_err(|_| ErrorDominio::NoEncontrado("ejercicio"))
+}
+
+async fn ejercicios_del_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.ejercicios_del_curso(&ctx, dominio::ids::CursoId(uuid_de(&curso)?)).await?))
+}
+
+async fn crear_ejercicio(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<EjercicioIn>,
+) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
+    let id = lms.crear_ejercicio(&ctx, dominio::ids::CursoId(uuid_de(&curso)?), b.dominio()?, b.fuente.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": id }))))
+}
+
+async fn crear_variante(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<EjercicioIn>,
+) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
+    let nuevo = lms.crear_variante(&ctx, uuid_de(&id)?, b.dominio()?).await?;
+    Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": nuevo }))))
+}
+
+async fn generar_variantes(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<GenerarIn>,
+) -> RespuestaApi<Json<serde_json::Value>> {
+    let ids = lms
+        .generar_variantes(&ctx, dominio::ids::CursoId(b.curso), uuid_de(&id)?, &b.grado, b.cantidad, b.nivel.as_deref(), b.con_figura)
+        .await?;
+    Ok(Json(serde_json::json!({ "creadas": ids })))
+}
+
+async fn publicar_ejercicio(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<PublicarIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.publicar_ejercicio(&ctx, uuid_de(&id)?, b.publicar).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn borrar_ejercicio(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.borrar_ejercicio(&ctx, uuid_de(&id)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn revisar_ejercicio(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<RevisarIn>,
+) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.revisar_ejercicio(&ctx, uuid_de(&id)?, &b.letra).await?))
+}
+
+async fn ejercicio_a_evaluacion(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<AEvaluacionIn>,
+) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
+    let p = lms.ejercicio_a_evaluacion(&ctx, uuid_de(&id)?, dominio::ids::EvaluacionId(b.evaluacion)).await?;
+    Ok((StatusCode::CREATED, Json(serde_json::json!({ "pregunta": p }))))
 }
 
 #[derive(serde::Deserialize)]

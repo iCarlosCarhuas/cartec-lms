@@ -243,6 +243,51 @@ pub trait AlmacenArchivos: Send + Sync {
     }
 }
 
+/// Práctica y Refuerzo. La base revisa quién gestiona el curso y quién
+/// está inscrito; la lista llega como JSON listo para la pantalla (el
+/// alumno nunca recibe clave, solución ni fuente).
+#[async_trait]
+pub trait RepositorioEjercicios: Send + Sync {
+    async fn del_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<serde_json::Value>;
+    async fn crear(
+        &self,
+        ctx: &Contexto,
+        curso: CursoId,
+        e: &dominio::ejercicios::NuevoEjercicio,
+        fuente: Option<&str>,
+    ) -> Resultado<uuid::Uuid>;
+    async fn crear_variante(
+        &self,
+        ctx: &Contexto,
+        origen: uuid::Uuid,
+        e: &dominio::ejercicios::NuevoEjercicio,
+        por_ia: bool,
+    ) -> Resultado<uuid::Uuid>;
+    async fn publicar(&self, ctx: &Contexto, id: uuid::Uuid, publicar: bool) -> Resultado<()>;
+    async fn borrar(&self, ctx: &Contexto, id: uuid::Uuid) -> Resultado<()>;
+    async fn revisar(&self, ctx: &Contexto, id: uuid::Uuid, letra: char) -> Resultado<serde_json::Value>;
+    async fn a_evaluacion(&self, ctx: &Contexto, id: uuid::Uuid, evaluacion: EvaluacionId) -> Resultado<uuid::Uuid>;
+    /// Reserva cupo de IA antes de llamar al proveedor (falla si no hay).
+    async fn reservar_ia(&self, ctx: &Contexto, origen: uuid::Uuid, cantidad: u8) -> Resultado<u32>;
+}
+
+/// Quien propone variantes (una IA). Independiente del proveedor: hoy el
+/// único adaptador real es "apagado"; uno con Claude se enchufa aquí.
+#[async_trait]
+pub trait GeneradorEjercicios: Send + Sync {
+    async fn variantes(&self, pedido: &dominio::ejercicios::PedidoVariantes) -> Resultado<Vec<dominio::ejercicios::NuevoEjercicio>>;
+}
+
+/// Sin proveedor de IA configurado (lo de fábrica: no hay costo).
+pub struct GeneradorApagado;
+
+#[async_trait]
+impl GeneradorEjercicios for GeneradorApagado {
+    async fn variantes(&self, _: &dominio::ejercicios::PedidoVariantes) -> Resultado<Vec<dominio::ejercicios::NuevoEjercicio>> {
+        Err(ErrorDominio::Regla(ReglaIncumplida::IaNoActivada))
+    }
+}
+
 /// Avisos (correo, WhatsApp, cola...). Hoy hay un adaptador que solo
 /// escribe en el log; mañana uno con Amazon SES sin tocar los casos de uso.
 #[async_trait]

@@ -1143,3 +1143,52 @@ impl From<dominio::acceso::PerfilAlumno> for PerfilAlumnoOut {
         }
     }
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EjercicioIn {
+    pub enunciado: String,
+    pub nivel: String,
+    /// Cinco textos, en orden A–E.
+    pub opciones: Vec<String>,
+    pub clave: String,
+    pub solucion: String,
+    #[serde(default)]
+    pub fuente: Option<String>,
+}
+
+impl EjercicioIn {
+    pub fn dominio(&self) -> dominio::Resultado<dominio::ejercicios::NuevoEjercicio> {
+        dominio::ejercicios::NuevoEjercicio::parse(&self.enunciado, &self.nivel, &self.opciones, &self.clave, &self.solucion)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GenerarIn {
+    pub curso: Uuid,
+    pub grado: String,
+    pub cantidad: u8,
+    #[serde(default)]
+    pub nivel: Option<String>,
+    #[serde(default)]
+    pub con_figura: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicarIn {
+    pub publicar: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RevisarIn {
+    pub letra: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AEvaluacionIn {
+    pub evaluacion: Uuid,
+}

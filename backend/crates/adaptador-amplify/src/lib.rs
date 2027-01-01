@@ -14,6 +14,7 @@ mod acceso;
 mod auth;
 mod cliente;
 mod datos;
+mod ejercicios;
 mod errores;
 mod gestion;
 mod materiales;

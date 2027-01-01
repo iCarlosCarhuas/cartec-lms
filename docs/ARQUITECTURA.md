@@ -145,6 +145,49 @@ Con costo, para cuando valga la pena (no activado):
 
 > **Regla que te llevas:** en contenido de pago, controla el acceso en el servidor, haz que los enlaces venzan, registra quién abre qué y pon el nombre del usuario sobre el contenido. La marca de agua disuade más que cualquier bloqueo.
 
+## 5c. Práctica y Refuerzo: ejercicios similares generados
+
+**Qué ve cada uno.** El docente ve cada ejercicio original con su clave y
+su fuente, y debajo un grupo plegado "Refuerzo (N)" con sus variantes. El
+alumno ve los originales en "Práctica" y las variantes publicadas en
+"Refuerzo". Lo único que las une a sus ojos es el número: las del 12 son
+12a y 12b. No hay etiquetas de "variante de"; el número basta para que
+sepa de dónde viene sin sobreindicarlo. En el solucionario del docente,
+cada variante va justo después de su original.
+
+**Datos (3FN).** `ejercicios` guarda el original (`numero`, `fuente`) o la
+variante (`origen_id`, `variante` a–z; la fuente vive solo en el original
+y no se repite). Las alternativas van en `ejercicio_opciones` y la clave y
+la solución en `ejercicio_claves`, una tabla aparte sin permisos directos:
+el alumno solo la alcanza por `revisar_ejercicio`, que responde si acertó
+después de que elige. `agregar_ejercicio_a_evaluacion` copia un ejercicio
+(original o variante) a un simulacro con sus alternativas y su clave.
+
+**El generador es un puerto.** `GeneradorEjercicios` recibe un
+`PedidoVariantes` (el original, el grado, cuántas, la dificultad, si lleva
+figura) y devuelve `NuevoEjercicio` validados: cinco alternativas
+distintas, una clave de A a E y una solución. El caso de uso:
+
+1. Comprueba el rol (solo quien gestiona el curso).
+2. Reserva el cupo del mes en la base (`reservar_generacion_ia`). Con cupo
+   0, que es lo que hay hoy, responde "no está activada" y **no llama a
+   ningún proveedor**: cero costo, garantizado por una prueba.
+3. Llama al generador, descarta lo que copie el original y guarda todo en
+   **borrador**. El alumno no ve nada hasta que el docente aprueba.
+
+Hoy el adaptador es `GeneradorApagado`. Para activarlo falta un adaptador
+que llame a Claude (API de Anthropic o Claude Platform on AWS; Bedrock no
+carga skills) con el método de la skill "disenador-de-ejercicios" como
+instrucciones y una respuesta JSON fija (enunciado, A–E, clave, solución).
+La salida del modelo es un dato no confiable: se valida igual que lo que
+escribe un docente y nunca se publica sola.
+
+**Costo estimado** (precios de la API de Anthropic a diciembre de 2026, por
+llamada de 2 variantes, unas 3.500 fichas de entrada y 3.500 de salida):
+Claude Sonnet 5.6 cerca de 0,04 USD, Claude Haiku 5.5 cerca de 0,002 USD,
+Claude Opus 5.6 cerca de 0,08 USD. El cupo mensual por academia pone el
+techo. Confirmar precios antes de activarlo.
+
 ## 6. Frontend Flutter
 
 - `lib/dominio`: modelos, `lib/datos`: cliente de la API detrás de una interfaz (`RepositorioLms`), `lib/estado`: sesión y perfil, `lib/ui`: pantallas por rol (`publico`, `alumno`, `docente`, `admin`, `dashboard`).

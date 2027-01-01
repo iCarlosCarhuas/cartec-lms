@@ -69,6 +69,39 @@ impl ProveedorIdentidad for Caido {
     }
 }
 #[async_trait]
+impl aplicacion::puertos::RepositorioEjercicios for Caido {
+    async fn del_curso(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<serde_json::Value> {
+        caido()
+    }
+    async fn crear(
+        &self,
+        _: &Contexto,
+        _: dominio::ids::CursoId,
+        _: &dominio::ejercicios::NuevoEjercicio,
+        _: Option<&str>,
+    ) -> Resultado<uuid::Uuid> {
+        caido()
+    }
+    async fn crear_variante(&self, _: &Contexto, _: uuid::Uuid, _: &dominio::ejercicios::NuevoEjercicio, _: bool) -> Resultado<uuid::Uuid> {
+        caido()
+    }
+    async fn publicar(&self, _: &Contexto, _: uuid::Uuid, _: bool) -> Resultado<()> {
+        caido()
+    }
+    async fn borrar(&self, _: &Contexto, _: uuid::Uuid) -> Resultado<()> {
+        caido()
+    }
+    async fn revisar(&self, _: &Contexto, _: uuid::Uuid, _: char) -> Resultado<serde_json::Value> {
+        caido()
+    }
+    async fn a_evaluacion(&self, _: &Contexto, _: uuid::Uuid, _: dominio::ids::EvaluacionId) -> Resultado<uuid::Uuid> {
+        caido()
+    }
+    async fn reservar_ia(&self, _: &Contexto, _: uuid::Uuid, _: u8) -> Resultado<u32> {
+        caido()
+    }
+}
+#[async_trait]
 impl RepositorioAcceso for Caido {
     async fn correo_autorizado(&self, _: &Slug, _: &Email) -> Resultado<bool> {
         caido()
@@ -255,7 +288,9 @@ fn app() -> axum::Router {
         gestion: c.clone(),
         materiales: c.clone(),
         almacen: Arc::new(aplicacion::AlmacenNoConfigurado),
-        notificador: c,
+        notificador: c.clone(),
+        ejercicios: c,
+        generador: Arc::new(aplicacion::puertos::GeneradorApagado),
     };
     super::router(lms, vec![])
 }

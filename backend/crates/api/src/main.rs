@@ -42,9 +42,13 @@ async fn main() -> Result<(), Fallo> {
         aprendizaje: amplify.clone(),
         evaluaciones: amplify.clone(),
         gestion: amplify.clone(),
-        materiales: amplify,
+        materiales: amplify.clone(),
+        ejercicios: amplify,
         almacen,
         notificador: Arc::new(NotificadorRegistro),
+        // Sin proveedor de IA (no hay costo). Para activarlo hace falta el
+        // sí de la academia y un cupo en la base: ver docs/ARQUITECTURA.md.
+        generador: Arc::new(aplicacion::puertos::GeneradorApagado),
     };
     let app = rutas::router(lms, rutas::origenes_cors_desde_entorno());
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import '../dominio/ejercicios.dart';
 import '../dominio/materiales.dart';
 import '../dominio/modelos.dart';
 
@@ -61,6 +62,15 @@ abstract class RepositorioLms {
 
   // Materiales. La API solo firma URL: el archivo va directo a S3.
   Future<List<MaterialCurso>> materiales(String cursoId);
+
+  // Práctica y Refuerzo
+  Future<List<Ejercicio>> ejercicios(String cursoId);
+  Future<void> crearEjercicio(String cursoId, EjercicioNuevo e);
+  Future<void> crearVariante(String origenId, EjercicioNuevo e);
+  Future<int> generarVariantes(String cursoId, String origenId, {required String grado, required int cantidad, String? nivel});
+  Future<void> publicarEjercicio(String id, {bool publicar = true});
+  Future<void> borrarEjercicio(String id);
+  Future<RevisionEjercicio> revisarEjercicio(String id, String letra);
   Future<PlanSubida> prepararSubida(String cursoId,
       {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? leccionId});
   Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros);
@@ -319,6 +329,36 @@ class ApiLms implements RepositorioLms {
   @override
   Future<void> activarPlan(String planId, bool activo) =>
       _pedir('POST', '/v1/planes/${Uri.encodeComponent(planId)}/activo', cuerpo: {'activo': activo});
+
+  @override
+  Future<List<Ejercicio>> ejercicios(String cursoId) async =>
+      _lista(await _pedir('GET', '/v1/cursos/${Uri.encodeComponent(cursoId)}/ejercicios'), Ejercicio.fromJson);
+
+  @override
+  Future<void> crearEjercicio(String cursoId, EjercicioNuevo e) =>
+      _pedir('POST', '/v1/cursos/${Uri.encodeComponent(cursoId)}/ejercicios', cuerpo: e.toJson());
+
+  @override
+  Future<void> crearVariante(String origenId, EjercicioNuevo e) =>
+      _pedir('POST', '/v1/ejercicios/${Uri.encodeComponent(origenId)}/variantes', cuerpo: e.toJson()..remove('fuente'));
+
+  @override
+  Future<int> generarVariantes(String cursoId, String origenId, {required String grado, required int cantidad, String? nivel}) async {
+    final r = await _pedir('POST', '/v1/ejercicios/${Uri.encodeComponent(origenId)}/variantes/generar',
+        cuerpo: {'curso': cursoId, 'grado': grado.trim(), 'cantidad': cantidad, if (nivel != null) 'nivel': nivel});
+    return ((r as Map<String, dynamic>)['creadas'] as List).length;
+  }
+
+  @override
+  Future<void> publicarEjercicio(String id, {bool publicar = true}) =>
+      _pedir('POST', '/v1/ejercicios/${Uri.encodeComponent(id)}/publicar', cuerpo: {'publicar': publicar});
+
+  @override
+  Future<void> borrarEjercicio(String id) => _pedir('DELETE', '/v1/ejercicios/${Uri.encodeComponent(id)}');
+
+  @override
+  Future<RevisionEjercicio> revisarEjercicio(String id, String letra) async => RevisionEjercicio.fromJson(
+      await _pedir('POST', '/v1/ejercicios/${Uri.encodeComponent(id)}/revisar', cuerpo: {'letra': letra}) as Map<String, dynamic>);
 
   @override
   Future<List<MaterialCurso>> materiales(String cursoId) async =>
