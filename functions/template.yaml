@@ -90,7 +90,7 @@ Resources:
     Type: AWS::Serverless::Function
     Condition: ConMateriales
     Properties:
-      FunctionName: !Sub cartec-lms-convertir-${Entorno}
+      FunctionName: !Sub cartec-lms-api-${Entorno}-convertir
       CodeUri: convertidor/build/
       Handler: convertir.handler
       Runtime: python3.12

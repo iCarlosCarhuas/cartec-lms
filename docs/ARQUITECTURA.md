@@ -121,7 +121,7 @@ El paso siguiente a "enlace que vence" es que **el archivo original nunca llegue
 Docente sube g.pdf / clase.mp4 ──► S3 (t/<academia>/c/<curso>/<id>.pdf|mp4)
                                      │  evento ObjectCreated (solo .pdf y .mp4)
                                      ▼
-                     Lambda cartec-lms-convertir (Python, arm64)
+                     Lambda cartec-lms-api-preview-convertir (Python, arm64)
                      ├─ PDF → cada página a 1400 px, cortada en 2×2 JPEG   → t/<a>/d/<id>/pag/*.jpg
                      ├─ MP4 → HLS AES-128 en trozos de 6 s                 → t/<a>/d/<id>/hls/*.ts + video.m3u8
                      │        llave de 16 bytes, APARTE                    → t/<a>/k/<id>.key

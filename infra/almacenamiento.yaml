@@ -34,7 +34,7 @@ Parameters:
     Type: String
     Default: ''
     Description: >-
-      ARN de la Lambda cartec-lms-convertir-<entorno> (salida ConvertidorArn de la
+      ARN de la Lambda cartec-lms-api-<entorno>-convertir (salida ConvertidorArn de la
       pila cartec-lms-api-<entorno>). Vacío = no se convierte nada.
 
 Conditions:
