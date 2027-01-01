@@ -59,7 +59,7 @@ Es una variable, no un secreto: el ARN no da acceso por sí solo.
 
 Con esta variable puesta, cada push a `main` despliega a preview. Sin ella, solo corren las pruebas.
 
-### 6. Crear la app de Amplify (una vez, puede ser con tu usuario `cartec`)
+### 6. Crear la app de Amplify (una vez)
 
 Abre **CloudShell** (ícono `>_` arriba en la consola, región us-east-2) y pega:
 
@@ -75,6 +75,8 @@ cat > amplify.jsonc <<'JSON'
 JSON
 aws amplifygen3 create --name cartec-lms
 ```
+
+`create` también crea roles de servicio llamados `Amplify-cartec-lms-...`. Tu usuario `cartec` solo puede crear roles que empiecen con `cartec-`, así que si ves `AccessDenied` sobre un rol, corre lo mismo en CloudShell como root. El rol de GitHub no puede hacerlo a propósito (no crea ni lee roles).
 
 El primer deploy desde GitHub crea la base, aplica las migraciones y configura el login con el `amplify.jsonc` real del repo.
 
