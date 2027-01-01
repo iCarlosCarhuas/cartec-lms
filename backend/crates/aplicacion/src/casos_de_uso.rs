@@ -9,17 +9,18 @@ use dominio::aprendizaje::{Avance, ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::{EstructuraCurso, NuevoCurso, ResumenCurso, TerminoBusqueda};
 use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, RespuestasEnviadas, ResultadoIntento};
-use dominio::identidad::{Credenciales, NombrePersona, Sesion, TokenAcceso, TokenSesion};
+use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, Sesion, TokenAcceso, TokenRestablecer, TokenSesion};
 use dominio::ids::{CategoriaId, CursoId, EvaluacionId, InscripcionId, LeccionId, OpcionId, PreguntaId};
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
-use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
+use dominio::{ErrorDominio, Resultado};
 
 use crate::puertos::*;
 
 #[derive(Clone)]
 pub struct Lms {
     pub identidad: Arc<dyn ProveedorIdentidad>,
+    pub acceso: Arc<dyn RepositorioAcceso>,
     pub catalogo: Arc<dyn RepositorioCatalogo>,
     pub aprendizaje: Arc<dyn RepositorioAprendizaje>,
     pub evaluaciones: Arc<dyn RepositorioEvaluaciones>,
@@ -28,6 +29,18 @@ pub struct Lms {
     pub almacen: Arc<dyn AlmacenArchivos>,
     pub notificador: Arc<dyn Notificador>,
 }
+
+/// Cuántos intentos se permiten, por IP y por correo, en una ventana.
+#[derive(Clone, Copy)]
+struct Limite {
+    por_ip: u32,
+    por_correo: u32,
+    segundos: u32,
+}
+/// Pedidos que pueden mandar un correo: pocos por hora.
+const LIMITE_CORREOS: Limite = Limite { por_ip: 10, por_correo: 3, segundos: 3600 };
+/// Ingresos: más holgado (una persona se equivoca de contraseña).
+const LIMITE_INGRESOS: Limite = Limite { por_ip: 30, por_correo: 10, segundos: 900 };
 
 /// Detalle de un curso tal como lo ve quien pregunta.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,31 +55,107 @@ impl Lms {
     // Identidad
     // ------------------------------------------------------------------
 
-    /// Crea la cuenta y la une a la institución como alumno.
-    /// Revisa ANTES si la institución acepta registros, para no crear
-    /// cuentas huérfanas.
-    pub async fn registrar(&self, slug: &str, email: &str, contrasena: &str, nombre: &str) -> Resultado<Sesion> {
+    /// Crea la cuenta, solo si la academia ya autorizó ese correo (así no
+    /// quedan cuentas sueltas ni se gasta Auth en correos al azar).
+    /// * Correo no autorizado: responde IGUAL que uno autorizado ("revisa
+    ///   tu correo") sin llamar a Auth: un bot no aprende qué correos hay.
+    /// * Con verificación de correo (lo normal): no hay sesión todavía;
+    ///   su acceso se activa en su primer ingreso.
+    pub async fn registrar(&self, slug: &str, email: &str, contrasena: &str, nombre: &str, ip: Option<&str>) -> Resultado<Registro> {
         let slug = Slug::parse(slug)?;
         let credenciales = Credenciales::parse(email, contrasena)?;
         let nombre = NombrePersona::parse(nombre)?;
+        self.limitar("registro", ip, &credenciales.email, LIMITE_CORREOS).await?;
 
-        let institucion = self.catalogo.institucion(&slug).await?;
-        if !institucion.registro_abierto {
-            return Err(ErrorDominio::Regla(ReglaIncumplida::RegistroCerrado));
+        if !self.acceso.correo_autorizado(&slug, &credenciales.email).await? {
+            tracing::info!(institucion = slug.as_str(), "registro de un correo no autorizado (sin llamar a Auth)");
+            return Ok(Registro::VerificarCorreo);
         }
 
-        let sesion = self.identidad.registrar(&credenciales, &nombre).await?;
-        let ctx = Contexto::con_token(sesion.acceso.clone());
-        self.aprendizaje.unirse(&ctx, &slug, Some(&nombre)).await?;
-        tracing::info!(institucion = slug.as_str(), "cuenta registrada");
-        Ok(sesion)
+        let registro = self.identidad.registrar(&credenciales, &nombre).await?;
+        if let Registro::ConSesion(sesion) = &registro {
+            // Sin verificación de correo: activa su acceso ya.
+            self.verificar_acceso(sesion, &slug).await?;
+        }
+        tracing::info!(institucion = slug.as_str(), verificar = matches!(registro, Registro::VerificarCorreo), "cuenta registrada");
+        Ok(registro)
     }
 
-    pub async fn ingresar(&self, email: &str, contrasena: &str) -> Resultado<Sesion> {
+    /// Ingresa y activa el acceso en la institución desde la que entra.
+    pub async fn ingresar(&self, email: &str, contrasena: &str, institucion: Option<&str>, ip: Option<&str>) -> Resultado<Sesion> {
         // Mismo error para "correo no existe" y "contraseña mala": no
         // revelamos qué correos tienen cuenta (enumeración, OWASP A07).
         let credenciales = Credenciales::parse(email, contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
-        self.identidad.ingresar(&credenciales).await
+        self.limitar("ingreso", ip, &credenciales.email, LIMITE_INGRESOS).await?;
+        let sesion = self.identidad.ingresar(&credenciales).await?;
+        if let Some(slug) = institucion {
+            self.verificar_acceso(&sesion, &Slug::parse(slug)?).await?;
+        }
+        Ok(sesion)
+    }
+
+    /// Activa (o consulta) el acceso. Si no puede entrar (no autorizado,
+    /// revocado, vencido) cerramos la sesión recién abierta y devolvemos
+    /// un error con un mensaje claro: nada queda a medias.
+    async fn verificar_acceso(&self, sesion: &Sesion, slug: &Slug) -> Resultado<()> {
+        let ctx = Contexto::con_token(sesion.acceso.clone());
+        let estado = self.acceso.activar_acceso(&ctx, slug, sesion.nombre.as_ref()).await?;
+        if let Some(error) = estado.como_error() {
+            if let Err(e) = self.identidad.salir(&sesion.sesion).await {
+                tracing::warn!(error = %e, "no pude cerrar la sesión sin acceso");
+            }
+            tracing::info!(institucion = slug.as_str(), ?estado, "ingreso sin acceso");
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Límite por IP y por correo, guardado en la base con expiración.
+    /// Si el limitador mismo falla, dejamos pasar (mejor que bloquear a
+    /// todos) y queda en el log.
+    async fn limitar(&self, accion: &str, ip: Option<&str>, email: &Email, l: Limite) -> Resultado<()> {
+        let mut claves = vec![(format!("{accion}:correo:{}", email.as_str()), l.por_correo)];
+        if let Some(ip) = ip {
+            claves.push((format!("{accion}:ip:{ip}"), l.por_ip));
+        }
+        for (clave, max) in claves {
+            match self.acceso.permitir_intento(&clave, max, l.segundos).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::warn!(accion, "límite de intentos alcanzado");
+                    return Err(ErrorDominio::DemasiadosIntentos);
+                }
+                Err(e) => tracing::warn!(error = %e, "el limitador no respondió; sigo"),
+            }
+        }
+        Ok(())
+    }
+
+    /// Reenviar la verificación y "olvidé mi contraseña": solo llaman a
+    /// Auth (y gastan un correo) si el correo es de la academia. La
+    /// respuesta es la misma en los dos casos.
+    pub async fn reenviar_verificacion(&self, slug: &str, email: &str, ip: Option<&str>) -> Resultado<()> {
+        let (slug, email) = (Slug::parse(slug)?, Email::parse(email)?);
+        self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;
+        if self.acceso.correo_autorizado(&slug, &email).await? {
+            self.identidad.reenviar_verificacion(&email).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn pedir_restablecer(&self, slug: &str, email: &str, ip: Option<&str>) -> Resultado<()> {
+        let (slug, email) = (Slug::parse(slug)?, Email::parse(email)?);
+        self.limitar("correo", ip, &email, LIMITE_CORREOS).await?;
+        if self.acceso.correo_autorizado(&slug, &email).await? {
+            self.identidad.pedir_restablecer(&email).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn restablecer(&self, token: &str, contrasena: &str) -> Resultado<()> {
+        let token = TokenRestablecer::parse(token)?;
+        let nueva = Contrasena::parse(contrasena)?;
+        self.identidad.restablecer(&token, &nueva).await
     }
 
     pub async fn renovar(&self, sesion: &str) -> Resultado<TokenAcceso> {
@@ -133,12 +222,11 @@ impl Lms {
     // Aprendizaje
     // ------------------------------------------------------------------
 
-    /// Inscribirse: se une a la institución si hace falta (idempotente) y
-    /// luego se inscribe (idempotente). Dos pasos, un solo caso de uso.
+    /// Inscribirse en un curso (idempotente). Solo puede quien tiene
+    /// acceso vigente a la institución: lo revisa la RLS.
     pub async fn inscribirme(&self, ctx: &Contexto, slug: &str, curso: CursoId) -> Resultado<InscripcionId> {
         ctx.requiere_sesion()?;
-        let slug = Slug::parse(slug)?;
-        self.aprendizaje.unirse(ctx, &slug, None).await?;
+        Slug::parse(slug)?;
         self.aprendizaje.inscribir(ctx, curso).await
     }
 

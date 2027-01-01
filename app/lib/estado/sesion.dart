@@ -50,13 +50,35 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
     notifyListeners();
   }
 
-  Future<void> ingresar(String email, String contrasena, {bool recordar = false}) async =>
-      _guardar(await _post('/v1/auth/ingreso', {'email': email.trim(), 'contrasena': contrasena}), recordar);
-
-  Future<void> registrar(String nombre, String email, String contrasena, {bool recordar = false}) async => _guardar(
-      await _post('/v1/auth/registro',
-          {'institucion': Config.institucion, 'nombre': nombre.trim(), 'email': email.trim(), 'contrasena': contrasena}),
+  /// Ingresa. Manda la institución para que la API revise el acceso:
+  /// si está pendiente, rechazada o vencida, la API responde 403 con un
+  /// código (ACCESO_NO_AUTORIZADO, SUSCRIPCION_VENCIDA...) y un mensaje claro, y no abre sesión.
+  Future<void> ingresar(String email, String contrasena, {bool recordar = false}) async => _guardar(
+      await _post('/v1/auth/ingreso', {'email': email.trim(), 'contrasena': contrasena, 'institucion': Config.institucion}),
       recordar);
+
+  /// Crea la cuenta. Devuelve true cuando hay que verificar el correo
+  /// (Auth mandó un enlace) y todavía no hay sesión.
+  Future<bool> registrar(String nombre, String email, String contrasena, {bool recordar = false}) async {
+    final r = await _post('/v1/auth/registro',
+        {'institucion': Config.institucion, 'nombre': nombre.trim(), 'email': email.trim(), 'contrasena': contrasena});
+    if (r is Map<String, dynamic> && r['verificar_correo'] == true) return true;
+    await _guardar(r as Map<String, dynamic>, recordar);
+    return false;
+  }
+
+  /// Los tres pedidos de correo devuelven el mensaje que muestra la app.
+  Future<String> reenviarVerificacion(String email) async =>
+      _mensaje(await _post('/v1/auth/verificacion/reenviar', {'email': email.trim(), 'institucion': Config.institucion}));
+
+  Future<String> olvideContrasena(String email) async =>
+      _mensaje(await _post('/v1/auth/contrasena/olvide', {'email': email.trim(), 'institucion': Config.institucion}));
+
+  Future<String> restablecerContrasena(String token, String contrasena) async =>
+      _mensaje(await _post('/v1/auth/contrasena/restablecer', {'token': token, 'contrasena': contrasena}));
+
+  static String _mensaje(dynamic r) =>
+      (r is Map<String, dynamic> ? r['mensaje'] as String? : null) ?? 'Listo.';
 
   Future<void> salir() async {
     final s = _sesion;

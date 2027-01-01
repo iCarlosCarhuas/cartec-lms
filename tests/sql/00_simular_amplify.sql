@@ -23,3 +23,12 @@ grant execute on function auth.jwt(), auth.uid() to anon, authenticated, service
 
 -- Amplify: "una función nueva no tiene EXECUTE para anon ni authenticated"
 alter default privileges revoke execute on functions from public;
+
+-- Tabla de usuarios de Amplify Auth (solo las columnas que se pueden leer).
+create table if not exists auth."user" (
+  id              text primary key,
+  name            text,
+  email           text not null unique,
+  "emailVerified" boolean not null default false,
+  "createdAt"     timestamptz not null default now()
+);

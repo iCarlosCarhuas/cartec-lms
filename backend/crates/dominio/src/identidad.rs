@@ -149,6 +149,45 @@ pub struct Sesion {
     pub acceso: TokenAcceso,
     /// Segundos de vida que le damos al token de acceso en el cliente.
     pub acceso_expira_en_seg: u32,
+    /// Nombre guardado en Auth (para crear el perfil la primera vez).
+    pub nombre: Option<NombrePersona>,
+}
+
+/// Resultado de crear una cuenta.
+/// * `ConSesion`: Auth dejó la sesión abierta (verificación apagada).
+/// * `VerificarCorreo`: Auth mandó un enlace; la persona ingresa
+///   después de abrirlo. No hay sesión todavía.
+#[derive(Debug, Clone)]
+pub enum Registro {
+    ConSesion(Sesion),
+    VerificarCorreo,
+}
+
+/// Token de un enlace de "olvidé mi contraseña". Es un secreto: no sale
+/// en Debug ni en logs. Si viene mal formado, el enlace no sirve.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TokenRestablecer(String);
+
+impl TokenRestablecer {
+    pub fn parse(texto: &str) -> Resultado<Self> {
+        let t = texto.trim();
+        let ok = !t.is_empty() && t.len() <= 512 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b));
+        if ok {
+            Ok(TokenRestablecer(t.to_owned()))
+        } else {
+            Err(ErrorDominio::Regla(crate::ReglaIncumplida::EnlaceVencido))
+        }
+    }
+
+    pub fn revelar(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for TokenRestablecer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "TokenRestablecer(***)")
+    }
 }
 
 #[cfg(test)]
@@ -186,6 +225,13 @@ mod tests {
     #[test]
     fn token_con_salto_de_linea_rechazado() {
         assert!(TokenAcceso::parse("abc\r\nX-Inyectado: 1").is_err());
+    }
+
+    #[test]
+    fn token_de_restablecer() {
+        assert!(TokenRestablecer::parse("abcDEF123_-.").is_ok());
+        assert_eq!(TokenRestablecer::parse("abc\r\nX: 1").unwrap_err(), ErrorDominio::Regla(crate::ReglaIncumplida::EnlaceVencido));
+        assert_eq!(format!("{:?}", TokenRestablecer::parse("secreto").unwrap()), "TokenRestablecer(***)");
     }
 
     #[test]

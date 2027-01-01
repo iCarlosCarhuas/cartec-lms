@@ -191,19 +191,32 @@ class MiContexto {
   final String? nombre;
   final List<String> roles;
   final bool puedeEnsenar, esAdmin;
+
+  /// Último día con acceso como alumno ("AAAA-MM-DD"), o null.
+  final String? accesoVence;
   const MiContexto({
     required this.institucion,
     this.nombre,
     this.roles = const [],
     this.puedeEnsenar = false,
     this.esAdmin = false,
+    this.accesoVence,
   });
   MiContexto.fromJson(Map<String, dynamic> j)
       : institucion = j['institucion'] as String,
         nombre = j['nombre'] as String?,
         roles = (j['roles'] as List).cast<String>(),
         puedeEnsenar = j['puede_ensenar'] as bool,
-        esAdmin = j['es_admin'] as bool;
+        esAdmin = j['es_admin'] as bool,
+        accesoVence = j['acceso_vence'] as String?;
+
+  /// Días que le quedan (0 = vence hoy). null si no tiene fecha o es docente/admin.
+  int? diasParaVencer(DateTime hoy) {
+    if (accesoVence == null || puedeEnsenar) return null;
+    final v = DateTime.tryParse(accesoVence!);
+    if (v == null) return null;
+    return DateTime(v.year, v.month, v.day).difference(DateTime(hoy.year, hoy.month, hoy.day)).inDays;
+  }
 
   String get saludo => (nombre == null || nombre!.trim().isEmpty) ? 'Hola' : 'Hola, ${nombre!.split(' ').first}';
 }
@@ -320,4 +333,96 @@ class ErrorLms implements Exception {
   bool get sinPermiso => estado == 403;
   @override
   String toString() => mensaje;
+}
+
+// ------------------------------ Acceso --------------------------------
+
+/// "2027-01-31" → "31/01/2027".
+String fechaCorta(String? iso) {
+  if (iso == null || iso.length < 10) return '—';
+  return '${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}';
+}
+
+/// 5000 céntimos → "S/ 50.00".
+String dinero(int centimos, [String moneda = 'PEN']) {
+  final simbolo = moneda == 'PEN' ? 'S/' : moneda;
+  return '$simbolo ${(centimos / 100).toStringAsFixed(2)}';
+}
+
+/// Un correo autorizado por la academia, con su último periodo.
+class AlumnoAutorizado {
+  final String id, email, nombre, estado;
+  final bool cuentaCreada;
+  final String? plan, inicio, vence, motivoRevocacion;
+  final int? diasRestantes;
+  AlumnoAutorizado.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        email = j['email'] as String,
+        nombre = j['nombre'] as String,
+        cuentaCreada = j['cuenta_creada'] as bool,
+        plan = j['plan'] as String?,
+        inicio = j['inicio'] as String?,
+        vence = j['vence'] as String?,
+        estado = j['estado'] as String,
+        diasRestantes = j['dias_restantes'] as int?,
+        motivoRevocacion = j['motivo_revocacion'] as String?;
+  bool get revocado => estado == 'revocado';
+}
+
+class PagoHistorial {
+  final String id, autorizadoId, email, nombre, plan, moneda, metodo, pagadoEn, inicio, vence;
+  final String? referencia, registradoPor;
+  final int montoCentimos;
+  PagoHistorial.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        autorizadoId = j['autorizado_id'] as String,
+        email = j['email'] as String,
+        nombre = j['nombre'] as String,
+        plan = j['plan'] as String,
+        montoCentimos = j['monto_centimos'] as int,
+        moneda = j['moneda'] as String,
+        metodo = j['metodo'] as String,
+        referencia = j['referencia'] as String?,
+        pagadoEn = j['pagado_en'] as String,
+        inicio = j['inicio'] as String,
+        vence = j['vence'] as String,
+        registradoPor = j['registrado_por'] as String?;
+}
+
+class PlanSuscripcion {
+  final String id, nombre, moneda;
+  final int duracionDias, precioCentimos;
+  final bool activo;
+  PlanSuscripcion.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        nombre = j['nombre'] as String,
+        duracionDias = j['duracion_dias'] as int,
+        precioCentimos = j['precio_centimos'] as int,
+        moneda = j['moneda'] as String,
+        activo = j['activo'] as bool;
+
+  String get resumen => '$nombre · $duracionDias días · ${dinero(precioCentimos, moneda)}';
+}
+
+/// Lo que el admin llena al autorizar o renovar.
+class PeriodoNuevo {
+  final String planId;
+  final String? inicio, metodo, referencia;
+  final int? montoCentimos;
+  const PeriodoNuevo({required this.planId, this.inicio, this.metodo, this.referencia, this.montoCentimos});
+  Map<String, Object?> toJson() => {
+        'plan_id': planId,
+        if (inicio != null) 'inicio': inicio,
+        if (metodo != null) 'metodo': metodo,
+        if (montoCentimos != null) 'monto_centimos': montoCentimos,
+        if (referencia != null && referencia!.trim().isNotEmpty) 'referencia': referencia!.trim(),
+      };
+}
+
+/// Lo que responde la API al dar un periodo.
+class PeriodoDado {
+  final String inicio, vence;
+  PeriodoDado.fromJson(Map<String, dynamic> j)
+      : inicio = j['inicio'] as String,
+        vence = j['vence'] as String;
 }

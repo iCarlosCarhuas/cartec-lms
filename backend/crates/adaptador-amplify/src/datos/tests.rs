@@ -12,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use aplicacion::puertos::{ProveedorIdentidad, RepositorioCatalogo, RepositorioEvaluaciones};
 use aplicacion::Contexto;
 use dominio::evaluacion::RespuestasEnviadas;
-use dominio::identidad::{Credenciales, NombrePersona, TokenAcceso};
+use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, TokenAcceso, TokenRestablecer};
 use dominio::ids::*;
 use dominio::{ErrorDominio, ReglaIncumplida};
 
@@ -97,7 +97,7 @@ async fn ingreso_toma_la_cookie_y_pide_el_jwt() {
             ResponseTemplate::new(200)
                 .append_header("set-cookie", "amplifygen3.session_token=; Max-Age=0; Path=/")
                 .append_header("set-cookie", "amplifygen3.session_token=ses123.firma; Path=/; HttpOnly")
-                .set_body_json(json!({"user": {"id": "u1"}})),
+                .set_body_json(json!({"user": {"id": "u1", "name": "Ana Pérez"}})),
         )
         .mount(&s)
         .await;
@@ -113,6 +113,7 @@ async fn ingreso_toma_la_cookie_y_pide_el_jwt() {
     let sesion = c.ingresar(&Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap()).await.unwrap();
     assert_eq!(sesion.sesion.revelar(), "amplifygen3.session_token=ses123.firma");
     assert_eq!(sesion.acceso.revelar(), "eyJ.jwt.firmado");
+    assert_eq!(sesion.nombre.as_ref().map(|n| n.as_str()), Some("Ana Pérez"));
 }
 
 #[tokio::test]
@@ -144,6 +145,135 @@ async fn registro_rechazado_por_auth_es_falla_de_configuracion() {
         .await
         .unwrap_err();
     assert!(matches!(e, ErrorDominio::NoDisponible(_)), "{e:?}");
+}
+
+fn ana() -> Credenciales {
+    Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap()
+}
+
+/// Correo sin verificar: no es "contraseña mala" ni "inicia sesión".
+/// La API manda un enlace nuevo que vuelve a nuestra pantalla de ingreso.
+#[tokio::test]
+async fn ingreso_sin_verificar_reenvia_el_enlace() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-in/email"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({"code": "EMAIL_NOT_VERIFIED", "message": "Email not verified"})))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/send-verification-email"))
+        .and(header("x-amplifygen3-locale", "es"))
+        .and(header("origin", "http://localhost:8081"))
+        .and(body_partial_json(json!({"email": "ana@cartec.pe", "callbackURL": "http://localhost:8081/ingresar?verificado=1"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": true})))
+        .expect(1)
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    assert_eq!(c.ingresar(&ana()).await.unwrap_err(), ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar));
+}
+
+/// Con verificación obligatoria el registro no trae sesión: la cuenta
+/// queda creada y Auth ya mandó el enlace (no mandamos otro).
+#[tokio::test]
+async fn registro_con_verificacion_pide_revisar_el_correo() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-up/email"))
+        .and(body_partial_json(json!({"name": "Ana Pérez", "callbackURL": "http://localhost:8081/ingresar?verificado=1"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": null, "user": {"id": "u1", "emailVerified": false}})))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-in/email"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({"code": "EMAIL_NOT_VERIFIED"})))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/send-verification-email"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    let r = c.registrar(&ana(), &NombrePersona::parse("Ana Pérez").unwrap()).await.unwrap();
+    assert!(matches!(r, Registro::VerificarCorreo));
+}
+
+#[tokio::test]
+async fn registro_sin_verificacion_usa_la_cookie_del_registro() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-up/email"))
+        .respond_with(ResponseTemplate::new(200).append_header("set-cookie", "amplifygen3.session_token=ses9.f; Path=/; HttpOnly"))
+        .mount(&s)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/auth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "eyJ.a.b"})))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST")).and(path("/auth/sign-in/email")).respond_with(ResponseTemplate::new(500)).expect(0).mount(&s).await;
+    let c = cliente(&s).await;
+    let Registro::ConSesion(ses) = c.registrar(&ana(), &NombrePersona::parse("Ana Pérez").unwrap()).await.unwrap() else {
+        panic!("esperaba sesión")
+    };
+    assert_eq!(ses.sesion.revelar(), "amplifygen3.session_token=ses9.f");
+}
+
+#[tokio::test]
+async fn correo_ya_registrado_tiene_su_propio_error() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-up/email"))
+        .respond_with(ResponseTemplate::new(422).set_body_json(json!({"code": "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"})))
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    let e = c.registrar(&ana(), &NombrePersona::parse("Ana Pérez").unwrap()).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::Regla(ReglaIncumplida::CorreoYaRegistrado));
+}
+
+#[tokio::test]
+async fn olvide_mi_contrasena_vuelve_a_nuestra_pagina() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/request-password-reset"))
+        .and(header("x-amplifygen3-locale", "es"))
+        .and(body_partial_json(json!({"email": "ana@cartec.pe", "redirectTo": "http://localhost:8081/restablecer"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": true})))
+        .expect(1)
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    c.pedir_restablecer(&Email::parse("ana@cartec.pe").unwrap()).await.unwrap();
+}
+
+#[tokio::test]
+async fn muchos_pedidos_de_correo_piden_esperar() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/send-verification-email"))
+        .respond_with(ResponseTemplate::new(429).set_body_json(json!({"code": "over_request_rate_limit"})))
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    assert_eq!(c.reenviar_verificacion(&Email::parse("ana@cartec.pe").unwrap()).await.unwrap_err(), ErrorDominio::DemasiadosIntentos);
+}
+
+#[tokio::test]
+async fn enlace_vencido_al_restablecer() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/reset-password"))
+        .and(body_partial_json(json!({"token": "tok123", "newPassword": "una-frase-nueva"})))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"code": "INVALID_TOKEN"})))
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    let e = c.restablecer(&TokenRestablecer::parse("tok123").unwrap(), &Contrasena::parse("una-frase-nueva").unwrap()).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::Regla(ReglaIncumplida::EnlaceVencido));
 }
 
 #[tokio::test]

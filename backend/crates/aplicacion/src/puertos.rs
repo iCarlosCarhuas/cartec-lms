@@ -2,13 +2,14 @@
 
 use async_trait::async_trait;
 
+use dominio::acceso::{Autorizado, EstadoAcceso, NuevoPlan, PagoRegistrado, Periodo, PeriodoDado, Plan};
 use dominio::aprendizaje::{ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::{EstructuraCurso, EvaluacionResumen, NuevoCurso, ResumenCurso, TerminoBusqueda};
 use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, RespuestasEnviadas, ResultadoIntento};
 use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
-use dominio::identidad::{Credenciales, NombrePersona, Sesion, TokenAcceso, TokenSesion};
-use dominio::ids::{CursoId, EvaluacionId, InscripcionId, LeccionId, MaterialId, ModuloId, TenantId};
+use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, Sesion, TokenAcceso, TokenRestablecer, TokenSesion};
+use dominio::ids::{AutorizadoId, CursoId, EvaluacionId, InscripcionId, LeccionId, MaterialId, ModuloId, PlanId, TenantId};
 use dominio::institucion::{Institucion, Slug};
 use dominio::materiales::{ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, ParteSubida};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
@@ -46,8 +47,19 @@ pub struct VistaPersonal {
 
 #[async_trait]
 pub trait ProveedorIdentidad: Send + Sync {
-    async fn registrar(&self, credenciales: &Credenciales, nombre: &NombrePersona) -> Resultado<Sesion>;
+    /// Crea la cuenta. Si Auth pide verificar el correo, manda el enlace
+    /// y devuelve `Registro::VerificarCorreo` (sin sesión).
+    async fn registrar(&self, credenciales: &Credenciales, nombre: &NombrePersona) -> Resultado<Registro>;
+    /// Con el correo sin verificar falla con `CorreoSinVerificar` y manda
+    /// un enlace nuevo.
     async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<Sesion>;
+    /// Manda otra vez el enlace de verificación. Responde igual exista o
+    /// no la cuenta (no revelamos qué correos están registrados).
+    async fn reenviar_verificacion(&self, email: &Email) -> Resultado<()>;
+    /// Manda el enlace de "olvidé mi contraseña". Misma respuesta siempre.
+    async fn pedir_restablecer(&self, email: &Email) -> Resultado<()>;
+    /// Cambia la contraseña con el token del enlace y cierra todas las sesiones.
+    async fn restablecer(&self, token: &TokenRestablecer, nueva: &Contrasena) -> Resultado<()>;
     async fn renovar(&self, sesion: &TokenSesion) -> Resultado<TokenAcceso>;
     async fn salir(&self, sesion: &TokenSesion) -> Resultado<()>;
 }
@@ -67,11 +79,41 @@ pub trait RepositorioCatalogo: Send + Sync {
 
 #[async_trait]
 pub trait RepositorioAprendizaje: Send + Sync {
-    async fn unirse(&self, ctx: &Contexto, slug: &Slug, nombre: Option<&NombrePersona>) -> Resultado<TenantId>;
     async fn inscribir(&self, ctx: &Contexto, curso: CursoId) -> Resultado<InscripcionId>;
     async fn contenido(&self, ctx: &Contexto, leccion: LeccionId) -> Resultado<ContenidoLeccion>;
     async fn completar(&self, ctx: &Contexto, leccion: LeccionId) -> Resultado<bool>;
     async fn mis_cursos(&self, ctx: &Contexto) -> Resultado<Vec<CursoEnProgreso>>;
+}
+
+/// Acceso por correo autorizado (migración 10).
+#[async_trait]
+pub trait RepositorioAcceso: Send + Sync {
+    /// ¿Este correo puede crear cuenta? (antes de llamar a Auth).
+    async fn correo_autorizado(&self, slug: &Slug, email: &Email) -> Resultado<bool>;
+    /// En cada ingreso: enlaza la cuenta con su autorización y dice si entra.
+    async fn activar_acceso(&self, ctx: &Contexto, slug: &Slug, nombre: Option<&NombrePersona>) -> Resultado<EstadoAcceso>;
+    // Dashboard (solo admin; lo hace cumplir la base):
+    async fn autorizados(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<Autorizado>>;
+    async fn autorizar(
+        &self,
+        ctx: &Contexto,
+        tenant: TenantId,
+        email: &Email,
+        nombre: &NombrePersona,
+        periodo: &Periodo,
+    ) -> Resultado<(AutorizadoId, PeriodoDado)>;
+    async fn renovar(&self, ctx: &Contexto, autorizado: AutorizadoId, periodo: &Periodo) -> Resultado<PeriodoDado>;
+    async fn revocar(&self, ctx: &Contexto, autorizado: AutorizadoId, motivo: Option<&str>) -> Resultado<()>;
+    async fn restaurar(&self, ctx: &Contexto, autorizado: AutorizadoId) -> Resultado<()>;
+    async fn editar(&self, ctx: &Contexto, autorizado: AutorizadoId, nombre: &NombrePersona, email: &Email) -> Resultado<()>;
+    async fn pagos(&self, ctx: &Contexto, tenant: TenantId, autorizado: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>>;
+    async fn planes(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<Plan>>;
+    async fn crear_plan(&self, ctx: &Contexto, tenant: TenantId, plan: &NuevoPlan) -> Resultado<PlanId>;
+    async fn activar_plan(&self, ctx: &Contexto, plan: PlanId, activo: bool) -> Resultado<()>;
+    /// true = ya tenía cuenta y el rol es inmediato; false = quedó invitado.
+    async fn dar_rol_por_correo(&self, ctx: &Contexto, tenant: TenantId, email: &Email, rol: Rol) -> Resultado<bool>;
+    /// Límite de intentos anti-bots: false si `clave` ya pasó de `max` en la ventana.
+    async fn permitir_intento(&self, clave: &str, max: u32, segundos: u32) -> Resultado<bool>;
 }
 
 #[async_trait]

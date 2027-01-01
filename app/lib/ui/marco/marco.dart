@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../dominio/modelos.dart' show fechaCorta;
 import '../../estado/sesion.dart';
 import '../../tema/tema_cartec.dart';
 import '../comunes/piezas.dart';
@@ -30,6 +31,7 @@ class MarcoApp extends StatelessWidget {
           const _Destino('/mi-aprendizaje', 'Mi aprendizaje', Icons.school_outlined, Icons.school),
         if (perfil.puedeEnsenar) const _Destino('/ensenar', 'Enseñar', Icons.edit_note_outlined, Icons.edit_note),
         if (perfil.esAdmin) const _Destino('/institucion', 'Institución', Icons.apartment_outlined, Icons.apartment),
+        if (perfil.esAdmin) const _Destino('/cartec-dashboard', 'Dashboard', Icons.how_to_reg_outlined, Icons.how_to_reg),
         const _Destino('/verificar', 'Certificados', Icons.verified_outlined, Icons.verified),
       ];
 
@@ -57,11 +59,13 @@ class MarcoApp extends StatelessWidget {
 
     if (ancho < Pantalla.tableta) {
       // En el celular caben 5 destinos; el resto va al menú de usuario.
-      final abajo = destinos.length > 5 ? destinos.where((d) => d.ruta != '/verificar').toList() : destinos;
+      // Lo que no entra va al menú de la cuenta (Mi aprendizaje, Certificados).
+      var abajo = destinos.length > 5 ? destinos.where((d) => d.ruta != '/verificar').toList() : destinos;
+      if (abajo.length > 5) abajo = abajo.where((d) => d.ruta != '/mi-aprendizaje').toList();
       final i = abajo.indexWhere((d) => d.ruta == destinos[indice].ruta);
       return Scaffold(
         appBar: _BarraSuperior(sesion: sesion, perfil: perfil, conLogo: true),
-        body: SafeArea(child: child),
+        body: SafeArea(child: Column(children: [_AvisoVencimiento(perfil: perfil), Expanded(child: child)])),
         bottomNavigationBar: NavigationBar(
           selectedIndex: i < 0 ? 0 : i,
           onDestinationSelected: (n) => context.go(abajo[n].ruta),
@@ -108,10 +112,45 @@ class MarcoApp extends StatelessWidget {
         Expanded(
           child: Column(children: [
             _BarraSuperior(sesion: sesion, perfil: perfil, conLogo: false),
+            _AvisoVencimiento(perfil: perfil),
             Expanded(child: child),
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Aviso al alumno: su suscripción vence en 7 días o menos. Al vencer,
+/// la base le corta el acceso sola; este aviso es para que no lo tome
+/// por sorpresa.
+class _AvisoVencimiento extends StatelessWidget {
+  const _AvisoVencimiento({required this.perfil});
+  final PerfilControlador perfil;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = perfil.contexto;
+    final dias = c?.diasParaVencer(DateTime.now());
+    if (c == null || dias == null || dias < 0 || dias > 7) return const SizedBox.shrink();
+    final cuando = dias == 0 ? 'hoy' : (dias == 1 ? 'mañana' : 'en $dias días');
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        color: ColoresCartec.avisoFondo,
+        padding: const EdgeInsets.symmetric(horizontal: Espacio.l, vertical: Espacio.m),
+        child: Row(children: [
+          const Icon(Icons.schedule, color: ColoresCartec.aviso),
+          const SizedBox(width: Espacio.s),
+          Expanded(
+            child: Text(
+              'Tu suscripción vence $cuando (${fechaCorta(c.accesoVence)}). Pide a la academia que la renueve para no perder el acceso.',
+              style: const TextStyle(color: ColoresCartec.aviso, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -210,6 +249,9 @@ class _MenuUsuario extends StatelessWidget {
         ),
         const PopupMenuDivider(),
         const PopupMenuItem(value: '/mi-aprendizaje', child: ListTile(leading: Icon(Icons.school_outlined), title: Text('Mi aprendizaje'))),
+        if (perfil.esAdmin)
+          const PopupMenuItem(
+              value: '/cartec-dashboard', child: ListTile(leading: Icon(Icons.how_to_reg_outlined), title: Text('CARTEC Dashboard'))),
         const PopupMenuItem(value: '/verificar', child: ListTile(leading: Icon(Icons.verified_outlined), title: Text('Verificar certificado'))),
         const PopupMenuItem(value: 'salir', child: ListTile(leading: Icon(Icons.logout), title: Text('Cerrar sesión'))),
       ],

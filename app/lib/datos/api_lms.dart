@@ -45,6 +45,19 @@ abstract class RepositorioLms {
   Future<void> asignarRol(String usuarioId, String rol);
   Future<void> quitarRol(String usuarioId, String rol);
 
+  // /cartec-dashboard (solo admin): correos autorizados, pagos, planes y equipo.
+  Future<List<AlumnoAutorizado>> autorizados();
+  Future<PeriodoDado> autorizar({required String email, required String nombre, required PeriodoNuevo periodo});
+  Future<void> editarAutorizado(String id, {required String email, required String nombre});
+  Future<PeriodoDado> renovarAcceso(String id, PeriodoNuevo periodo);
+  Future<void> revocarAcceso(String id, {String? motivo});
+  Future<void> restaurarAcceso(String id);
+  Future<List<PagoHistorial>> pagos({String? autorizadoId});
+  Future<List<PlanSuscripcion>> planes();
+  Future<String> crearPlan({required String nombre, required int duracionDias, required int precioCentimos});
+  Future<void> activarPlan(String planId, bool activo);
+  Future<void> darRolPorCorreo(String email, String rol);
+
   // Materiales. La API solo firma URL: el archivo va directo a S3.
   Future<List<MaterialCurso>> materiales(String cursoId);
   Future<PlanSubida> prepararSubida(String cursoId,
@@ -234,6 +247,53 @@ class ApiLms implements RepositorioLms {
   @override
   Future<void> quitarRol(String usuarioId, String rol) => _pedir(
       'DELETE', '/v1/instituciones/$_inst/miembros/${Uri.encodeComponent(usuarioId)}/roles/${Uri.encodeComponent(rol)}');
+
+  @override
+  Future<List<AlumnoAutorizado>> autorizados() async =>
+      _lista(await _pedir('GET', '/v1/instituciones/$_inst/autorizados'), AlumnoAutorizado.fromJson);
+
+  @override
+  Future<PeriodoDado> autorizar({required String email, required String nombre, required PeriodoNuevo periodo}) async =>
+      PeriodoDado.fromJson(await _pedir('POST', '/v1/instituciones/$_inst/autorizados',
+          cuerpo: {'email': email.trim(), 'nombre': nombre.trim(), ...periodo.toJson()}));
+
+  @override
+  Future<void> editarAutorizado(String id, {required String email, required String nombre}) =>
+      _pedir('POST', '/v1/autorizados/${Uri.encodeComponent(id)}', cuerpo: {'email': email.trim(), 'nombre': nombre.trim()});
+
+  @override
+  Future<PeriodoDado> renovarAcceso(String id, PeriodoNuevo periodo) async => PeriodoDado.fromJson(
+      await _pedir('POST', '/v1/autorizados/${Uri.encodeComponent(id)}/renovar', cuerpo: periodo.toJson()));
+
+  @override
+  Future<void> revocarAcceso(String id, {String? motivo}) => _pedir('POST', '/v1/autorizados/${Uri.encodeComponent(id)}/revocar',
+      cuerpo: {if (motivo != null && motivo.trim().isNotEmpty) 'motivo': motivo.trim()});
+
+  @override
+  Future<void> restaurarAcceso(String id) => _pedir('POST', '/v1/autorizados/${Uri.encodeComponent(id)}/restaurar');
+
+  @override
+  Future<List<PagoHistorial>> pagos({String? autorizadoId}) async => _lista(
+      await _pedir('GET', '/v1/instituciones/$_inst/pagos', q: {if (autorizadoId != null) 'autorizado': autorizadoId}),
+      PagoHistorial.fromJson);
+
+  @override
+  Future<void> darRolPorCorreo(String email, String rol) =>
+      _pedir('POST', '/v1/instituciones/$_inst/equipo', cuerpo: {'email': email.trim(), 'rol': rol});
+
+  @override
+  Future<List<PlanSuscripcion>> planes() async =>
+      _lista(await _pedir('GET', '/v1/instituciones/$_inst/planes'), PlanSuscripcion.fromJson);
+
+  @override
+  Future<String> crearPlan({required String nombre, required int duracionDias, required int precioCentimos}) async =>
+      (await _pedir('POST', '/v1/instituciones/$_inst/planes',
+              cuerpo: {'nombre': nombre, 'duracion_dias': duracionDias, 'precio_centimos': precioCentimos}))['id']
+          as String;
+
+  @override
+  Future<void> activarPlan(String planId, bool activo) =>
+      _pedir('POST', '/v1/planes/${Uri.encodeComponent(planId)}/activo', cuerpo: {'activo': activo});
 
   @override
   Future<List<MaterialCurso>> materiales(String cursoId) async =>

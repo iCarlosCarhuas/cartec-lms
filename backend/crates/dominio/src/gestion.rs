@@ -88,6 +88,8 @@ pub struct MiContexto {
     pub institucion: String,
     pub nombre: Option<String>,
     pub roles: Vec<Rol>,
+    /// Hasta cuándo tiene acceso como alumno (None: sin suscripción vigente).
+    pub acceso_vence: Option<crate::acceso::Fecha>,
 }
 
 impl MiContexto {

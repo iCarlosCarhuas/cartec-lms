@@ -24,6 +24,8 @@ struct FilaContexto {
     institucion: String,
     nombre: Option<String>,
     roles: Vec<String>,
+    #[serde(default)]
+    acceso_vence: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +81,14 @@ impl RepositorioGestion for ClienteAmplify {
     async fn mi_contexto(&self, ctx: &Contexto, slug: &Slug) -> Resultado<MiContexto> {
         let filas: Vec<FilaContexto> = self.rpc(ctx, "mi_contexto", json!({ "p_slug": slug.as_str() })).await?;
         let f = filas.into_iter().next().ok_or(ErrorDominio::NoEncontrado("institución"))?;
-        Ok(MiContexto { tenant: TenantId(f.tenant_id), institucion: f.institucion, nombre: f.nombre, roles: roles_desde(&f.roles) })
+        let acceso_vence = f.acceso_vence.as_deref().map(dominio::acceso::Fecha::parse).transpose().ok().flatten();
+        Ok(MiContexto {
+            tenant: TenantId(f.tenant_id),
+            institucion: f.institucion,
+            nombre: f.nombre,
+            roles: roles_desde(&f.roles),
+            acceso_vence,
+        })
     }
 
     async fn cursos_gestionados(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<CursoGestionado>> {

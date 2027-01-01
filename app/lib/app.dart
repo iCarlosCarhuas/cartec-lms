@@ -14,11 +14,13 @@ import 'ui/docente/constructor_evaluacion.dart';
 import 'ui/docente/editor_curso.dart';
 import 'ui/docente/notas_curso.dart';
 import 'ui/docente/panel_docente.dart';
+import 'ui/dashboard/cartec_dashboard.dart';
 import 'ui/marco/marco.dart';
 import 'ui/publico/catalogo.dart';
 import 'ui/publico/curso.dart';
 import 'ui/publico/inicio.dart';
 import 'ui/publico/ingreso.dart';
+import 'ui/publico/recuperar.dart';
 import 'ui/publico/verificar.dart';
 
 /// Todo lo que las pantallas necesitan, en un solo lugar.
@@ -50,7 +52,7 @@ class _AulaCartecState extends State<AulaCartec> {
 }
 
 GoRouter crearRutas(Dependencias d) {
-  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion'];
+  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard'];
 
   return GoRouter(
     // Al entrar, salir o cambiar de rol se reevalúan las redirecciones.
@@ -69,7 +71,7 @@ GoRouter crearRutas(Dependencias d) {
       // no tiene el rol, vuelve al inicio. (La API rechazaría igual.)
       if (!d.perfil.cargando && d.perfil.contexto != null) {
         if (ruta.startsWith('/ensenar') && !d.perfil.puedeEnsenar) return '/';
-        if (ruta.startsWith('/institucion') && !d.perfil.esAdmin) return '/';
+        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard')) && !d.perfil.esAdmin) return '/';
       }
       return null;
     },
@@ -131,8 +133,22 @@ GoRouter crearRutas(Dependencias d) {
           GoRoute(path: '/institucion', builder: (_, _) => PantallaPanelAdmin(dep: d)),
           GoRoute(
             path: '/ingresar',
-            builder: (_, s) => PantallaIngreso(dep: d, volver: s.uri.queryParameters['volver']),
+            builder: (_, s) => PantallaIngreso(
+              // Cambia la clave al volver del enlace, para que se vea el aviso.
+              key: ValueKey(s.uri.query),
+              dep: d,
+              volver: s.uri.queryParameters['volver'],
+              verificado: s.uri.queryParameters['verificado'] == '1',
+              errorEnlace: s.uri.queryParameters['error'],
+            ),
           ),
+          GoRoute(path: '/recuperar', builder: (_, s) => PantallaRecuperar(dep: d, email: s.uri.queryParameters['email'])),
+          GoRoute(
+            path: '/restablecer',
+            builder: (_, s) =>
+                PantallaRestablecer(dep: d, token: s.uri.queryParameters['token'], error: s.uri.queryParameters['error']),
+          ),
+          GoRoute(path: '/cartec-dashboard', builder: (_, _) => PantallaCartecDashboard(dep: d)),
           GoRoute(path: '/registro', builder: (_, _) => PantallaIngreso(dep: d, registro: true)),
           GoRoute(path: '/verificar', builder: (_, _) => PantallaVerificar(dep: d)),
           GoRoute(

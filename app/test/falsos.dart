@@ -33,6 +33,66 @@ class RepoFalso implements RepositorioLms {
   }
 
   @override
+  Future<List<AlumnoAutorizado>> autorizados() async {
+    llamadas.add('autorizados');
+    return [
+      AlumnoAutorizado.fromJson({
+        'id': 'a1', 'email': 'beto@correo.pe', 'nombre': 'Beto Ríos', 'cuenta_creada': true, 'plan': 'Mensual',
+        'inicio': '2026-12-05', 'vence': '2027-01-03', 'estado': 'por_vencer', 'dias_restantes': 2, 'motivo_revocacion': null,
+      }),
+    ];
+  }
+
+  @override
+  Future<PeriodoDado> autorizar({required String email, required String nombre, required PeriodoNuevo periodo}) async {
+    llamadas.add('autorizar:$email:$nombre:${periodo.metodo}:${periodo.montoCentimos}');
+    return PeriodoDado.fromJson({'inicio': '2027-01-01', 'vence': '2027-01-30'});
+  }
+
+  @override
+  Future<void> editarAutorizado(String id, {required String email, required String nombre}) async =>
+      llamadas.add('editar:$id:$email:$nombre');
+
+  @override
+  Future<PeriodoDado> renovarAcceso(String id, PeriodoNuevo periodo) async {
+    llamadas.add('renovar:$id');
+    return PeriodoDado.fromJson({'inicio': '2027-01-04', 'vence': '2027-02-02'});
+  }
+
+  @override
+  Future<void> revocarAcceso(String id, {String? motivo}) async => llamadas.add('revocar:$id:$motivo');
+
+  @override
+  Future<void> restaurarAcceso(String id) async => llamadas.add('restaurar:$id');
+
+  @override
+  Future<List<PagoHistorial>> pagos({String? autorizadoId}) async => [
+        PagoHistorial.fromJson({
+          'id': 'pg1', 'autorizado_id': 'a1', 'email': 'beto@correo.pe', 'nombre': 'Beto Ríos', 'plan': 'Mensual',
+          'monto_centimos': 8000, 'moneda': 'PEN', 'metodo': 'yape', 'referencia': 'op 1',
+          'pagado_en': '2026-12-05T15:00:00Z', 'inicio': '2026-12-05', 'vence': '2027-01-03', 'registrado_por': 'Carlos',
+        }),
+      ];
+
+  @override
+  Future<List<PlanSuscripcion>> planes() async => [
+        PlanSuscripcion.fromJson(
+            {'id': 'p1', 'nombre': 'Mensual', 'duracion_dias': 30, 'precio_centimos': 8000, 'moneda': 'PEN', 'activo': true}),
+      ];
+
+  @override
+  Future<String> crearPlan({required String nombre, required int duracionDias, required int precioCentimos}) async {
+    llamadas.add('plan:$nombre:$duracionDias:$precioCentimos');
+    return 'p2';
+  }
+
+  @override
+  Future<void> activarPlan(String planId, bool activo) async => llamadas.add('activar:$planId:$activo');
+
+  @override
+  Future<void> darRolPorCorreo(String email, String rol) async => llamadas.add('rol:$email:$rol');
+
+  @override
   Future<Estadisticas> estadisticas() async => Estadisticas.fromJson(
       {'cursos_activos': 3, 'alumnos': 120, 'certificados': 40, 'tasa_aprobacion': 78.5});
 

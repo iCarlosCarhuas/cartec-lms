@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import 'package:cartec_aula/app.dart';
+import 'package:cartec_aula/dominio/modelos.dart';
+import 'package:cartec_aula/estado/sesion.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'falsos.dart';
+
+/// La API falsa del login: responde según la ruta.
+http.Client _api(Map<String, (int, Map<String, dynamic>)> respuestas, List<String> pedidos) => MockClient((r) async {
+      pedidos.add('${r.url.path} ${r.body}');
+      final (estado, cuerpo) = respuestas[r.url.path] ?? (404, {'error': 'NO_ENCONTRADO', 'mensaje': 'x'});
+      return http.Response(jsonEncode(cuerpo), estado, headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+
+Future<(Dependencias, RepoFalso)> _dep({String? sesion, MiContexto? contexto, http.Client? cliente}) async {
+  final s = SesionControlador(almacen: AlmacenMemoria(sesion), cliente: cliente);
+  await s.cargar();
+  final repo = RepoFalso(contexto: contexto);
+  final perfil = PerfilControlador(repo, s);
+  if (s.conectado) await perfil.recargar();
+  return (Dependencias(repo: repo, sesion: s, perfil: perfil, subidor: SubidorFalso()), repo);
+}
+
+Future<void> _abrir(WidgetTester t, Dependencias d, String ruta) async {
+  t.view.physicalSize = const Size(1300, 1000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.resetPhysicalSize);
+  await t.pumpWidget(AulaCartec(dep: d));
+  await t.pumpAndSettle();
+  GoRouter.of(t.element(find.byType(Scaffold).first)).go(ruta);
+  await t.pumpAndSettle();
+}
+
+Future<void> _escribir(WidgetTester t, String etiqueta, String texto) =>
+    t.enterText(find.widgetWithText(TextFormField, etiqueta), texto);
+
+void main() {
+  testWidgets('crear cuenta con verificación: muestra "Verifica tu correo" y el reenvío espera un minuto', (t) async {
+    final pedidos = <String>[];
+    final (d, _) = await _dep(
+        cliente: _api({
+      '/v1/auth/registro': (202, {'verificar_correo': true, 'mensaje': 'Te enviamos un enlace'}),
+    }, pedidos));
+    await _abrir(t, d, '/registro');
+    await _escribir(t, 'Nombre y apellido', 'Carla Nueva');
+    await _escribir(t, 'Correo', 'carla@correo.pe');
+    await _escribir(t, 'Contraseña', 'una frase larga');
+    await t.tap(find.text('Crear mi cuenta'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Verifica tu correo'), findsOneWidget);
+    expect(find.textContaining('carla@correo.pe'), findsOneWidget);
+    expect(find.textContaining('Puedes reenviarlo en'), findsOneWidget);
+    expect(d.sesion.conectado, isFalse, reason: 'sin verificar no hay sesión');
+    expect(pedidos.single, contains('"institucion":"cartec"'));
+    await t.pump(const Duration(seconds: 61)); // deja correr el reloj del reenvío
+    await t.pump();
+    expect(find.text('Reenviar el enlace'), findsOneWidget);
+  });
+
+  testWidgets('ingresar con un correo no autorizado: "No tienes acceso por ahora" y qué hacer', (t) async {
+    final pedidos = <String>[];
+    final (d, _) = await _dep(
+        cliente: _api({
+      '/v1/auth/ingreso': (403, {'error': 'ACCESO_NO_AUTORIZADO', 'mensaje': 'Ese correo no tiene acceso al aula. Si ya pagaste, pide a la academia que registre este correo.'}),
+    }, pedidos));
+    await _abrir(t, d, '/ingresar');
+    await _escribir(t, 'Correo', 'carla@correo.pe');
+    await _escribir(t, 'Contraseña', 'una frase larga');
+    await t.tap(find.widgetWithText(FilledButton, 'Ingresar'));
+    await t.pumpAndSettle();
+    expect(find.text('No tienes acceso por ahora'), findsOneWidget);
+    expect(find.textContaining('registre este correo'), findsOneWidget);
+    expect(d.sesion.conectado, isFalse);
+    expect(pedidos.single, contains('"institucion":"cartec"'), reason: 'la API revisa el acceso de esta academia');
+  });
+
+  testWidgets('correo ya registrado ofrece ingresar o recuperar la contraseña', (t) async {
+    final (d, _) = await _dep(
+        cliente: _api({
+      '/v1/auth/registro': (409, {'error': 'CORREO_REGISTRADO', 'mensaje': 'Ese correo ya tiene una cuenta.'}),
+    }, []));
+    await _abrir(t, d, '/registro');
+    await _escribir(t, 'Nombre y apellido', 'Carla Nueva');
+    await _escribir(t, 'Correo', 'carla@correo.pe');
+    await _escribir(t, 'Contraseña', 'una frase larga');
+    await t.tap(find.text('Crear mi cuenta'));
+    await t.pumpAndSettle();
+    expect(find.text('Recuperar contraseña'), findsOneWidget);
+    await t.tap(find.text('Recuperar contraseña'));
+    await t.pumpAndSettle();
+    expect(find.text('Recupera tu contraseña'), findsOneWidget);
+    expect(find.text('carla@correo.pe'), findsOneWidget, reason: 'lleva el correo escrito');
+  });
+
+  testWidgets('al volver del enlace de verificación se ve el aviso', (t) async {
+    final (d, _) = await _dep();
+    await _abrir(t, d, '/ingresar?verificado=1');
+    expect(find.text('Tu correo quedó verificado. Ya puedes ingresar.'), findsOneWidget);
+  });
+
+  testWidgets('restablecer sin token explica que el enlace venció', (t) async {
+    final (d, _) = await _dep();
+    await _abrir(t, d, '/restablecer');
+    expect(find.text('El enlace venció o ya se usó. Pide uno nuevo.'), findsOneWidget);
+  });
+
+  testWidgets('admin da un acceso nuevo desde /cartec-dashboard con plan y pago', (t) async {
+    final (d, repo) = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', roles: ['admin'], puedeEnsenar: true, esAdmin: true),
+    );
+    await _abrir(t, d, '/cartec-dashboard');
+    expect(find.text('CARTEC Dashboard'), findsOneWidget);
+    expect(find.text('Beto Ríos'), findsOneWidget);
+    expect(find.text('Vence en 2 días'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Nuevo acceso'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextFormField, 'Correo con el que creará su cuenta'), 'Carla@Correo.pe');
+    await t.enterText(find.widgetWithText(TextFormField, 'Nombre y apellido'), 'Carla Nueva');
+    await t.tap(find.text('Continuar'));
+    await t.pumpAndSettle();
+    expect(find.text('Periodo de Carla Nueva'), findsOneWidget);
+    await t.tap(find.text('Guardar acceso'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas, contains('autorizar:carla@correo.pe:Carla Nueva:yape:8000'), reason: 'toma el precio del plan');
+    expect(find.textContaining('30/01/2027'), findsOneWidget);
+  });
+
+  testWidgets('un docente que escribe /cartec-dashboard vuelve al inicio', (t) async {
+    final (d, repo) = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', roles: ['docente'], puedeEnsenar: true),
+    );
+    await _abrir(t, d, '/cartec-dashboard');
+    expect(find.text('CARTEC Dashboard'), findsNothing);
+    expect(find.text('Dashboard'), findsNothing, reason: 'tampoco está en el menú');
+    expect(repo.llamadas, isNot(contains('autorizados')));
+  });
+
+  testWidgets('alumno con la suscripción por vencer ve el aviso', (t) async {
+    final en3dias = DateTime.now().add(const Duration(days: 3));
+    final iso = '${en3dias.year}-${en3dias.month.toString().padLeft(2, '0')}-${en3dias.day.toString().padLeft(2, '0')}';
+    final (d, _) = await _dep(
+      sesion: 's',
+      contexto: MiContexto(institucion: 'Academia CARTEC', roles: const ['alumno'], accesoVence: iso),
+    );
+    await _abrir(t, d, '/');
+    expect(find.textContaining('Tu suscripción vence en 3 días'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing, reason: 'el alumno no ve el dashboard');
+  });
+}

@@ -9,11 +9,15 @@ use uuid::Uuid;
 
 use super::*;
 use crate::gestion::PreguntaEntrada;
+use crate::PeriodoEntrada;
+use dominio::acceso::*;
 use dominio::catalogo::{EstadoCurso, Leccion, Modulo, TipoLeccion};
 use dominio::evaluacion::{OpcionParaRendir, PreguntaParaRendir};
 use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEvaluacion, NuevaLeccion, NuevoModulo, Rol, UsuarioId};
+use dominio::ids::{AutorizadoId, PlanId};
 use dominio::ids::{MaterialId, ModuloId, TenantId};
 use dominio::materiales::*;
+use dominio::ReglaIncumplida;
 
 #[derive(Default)]
 struct Registro {
@@ -39,20 +43,49 @@ fn token() -> TokenAcceso {
     TokenAcceso::parse("jwt.de.prueba").unwrap()
 }
 
+fn sesion_falsa() -> Sesion {
+    Sesion {
+        sesion: TokenSesion::parse("s=1").unwrap(),
+        acceso: token(),
+        acceso_expira_en_seg: 840,
+        nombre: Some(NombrePersona::parse("Ana Pérez").unwrap()),
+    }
+}
+
 #[async_trait]
 impl ProveedorIdentidad for Falso {
-    async fn registrar(&self, c: &Credenciales, _n: &NombrePersona) -> Resultado<Sesion> {
+    async fn registrar(&self, c: &Credenciales, _n: &NombrePersona) -> Resultado<dominio::identidad::Registro> {
         self.reg.anotar(format!("registrar:{}", c.email.as_str()));
-        Ok(Sesion { sesion: TokenSesion::parse("s=1").unwrap(), acceso: token(), acceso_expira_en_seg: 840 })
+        // "verifica..." simula Auth con verificación de correo encendida.
+        if c.email.as_str().starts_with("verifica") {
+            return Ok(dominio::identidad::Registro::VerificarCorreo);
+        }
+        Ok(dominio::identidad::Registro::ConSesion(sesion_falsa()))
     }
-    async fn ingresar(&self, _c: &Credenciales) -> Resultado<Sesion> {
+    async fn ingresar(&self, c: &Credenciales) -> Resultado<Sesion> {
         self.reg.anotar("ingresar");
+        if c.email.as_str().starts_with("ok") || c.email.as_str().starts_with("pendiente") {
+            return Ok(sesion_falsa());
+        }
         Err(ErrorDominio::CredencialesInvalidas)
+    }
+    async fn reenviar_verificacion(&self, e: &Email) -> Resultado<()> {
+        self.reg.anotar(format!("reenviar:{}", e.as_str()));
+        Ok(())
+    }
+    async fn pedir_restablecer(&self, e: &Email) -> Resultado<()> {
+        self.reg.anotar(format!("olvide:{}", e.as_str()));
+        Ok(())
+    }
+    async fn restablecer(&self, _t: &TokenRestablecer, _n: &Contrasena) -> Resultado<()> {
+        self.reg.anotar("restablecer");
+        Ok(())
     }
     async fn renovar(&self, _s: &TokenSesion) -> Resultado<TokenAcceso> {
         Ok(token())
     }
     async fn salir(&self, _s: &TokenSesion) -> Resultado<()> {
+        self.reg.anotar("salir");
         Ok(())
     }
 }
@@ -117,10 +150,6 @@ impl RepositorioCatalogo for Falso {
 
 #[async_trait]
 impl RepositorioAprendizaje for Falso {
-    async fn unirse(&self, _c: &Contexto, s: &Slug, _n: Option<&NombrePersona>) -> Resultado<TenantId> {
-        self.reg.anotar(format!("unirse:{}", s.as_str()));
-        Ok(TenantId(Uuid::nil()))
-    }
     async fn inscribir(&self, _c: &Contexto, _curso: CursoId) -> Resultado<InscripcionId> {
         self.reg.anotar("inscribir");
         Ok(InscripcionId(Uuid::new_v4()))
@@ -181,12 +210,85 @@ impl Notificador for Falso {
     }
 }
 
+#[async_trait]
+impl RepositorioAcceso for Falso {
+    async fn correo_autorizado(&self, _s: &Slug, e: &Email) -> Resultado<bool> {
+        self.reg.anotar(format!("autorizado?:{}", e.as_str()));
+        Ok(!e.as_str().starts_with("intruso"))
+    }
+    async fn activar_acceso(&self, _c: &Contexto, s: &Slug, n: Option<&NombrePersona>) -> Resultado<EstadoAcceso> {
+        self.reg.anotar(format!("acceso:{}{}", s.as_str(), n.map(|n| format!(":{}", n.as_str())).unwrap_or_default()));
+        Ok(if self.registro_abierto { EstadoAcceso::Activo { vence: None } } else { EstadoAcceso::NoAutorizado })
+    }
+    async fn autorizados(&self, _c: &Contexto, _t: TenantId) -> Resultado<Vec<Autorizado>> {
+        Ok(vec![])
+    }
+    async fn autorizar(
+        &self,
+        _c: &Contexto,
+        _t: TenantId,
+        e: &Email,
+        n: &NombrePersona,
+        p: &Periodo,
+    ) -> Resultado<(AutorizadoId, PeriodoDado)> {
+        self.reg.anotar(format!(
+            "autorizar:{}:{}:{}",
+            e.as_str(),
+            n.as_str(),
+            p.pago.as_ref().map(|p| p.metodo.como_texto()).unwrap_or("sin_pago")
+        ));
+        Ok((
+            AutorizadoId(Uuid::nil()),
+            PeriodoDado { inicio: Fecha::parse("2027-01-01").unwrap(), vence: Fecha::parse("2027-01-30").unwrap() },
+        ))
+    }
+    async fn renovar(&self, _c: &Contexto, _a: AutorizadoId, _p: &Periodo) -> Resultado<PeriodoDado> {
+        self.reg.anotar("renovar");
+        Ok(PeriodoDado { inicio: Fecha::parse("2027-01-31").unwrap(), vence: Fecha::parse("2027-03-01").unwrap() })
+    }
+    async fn revocar(&self, _c: &Contexto, _a: AutorizadoId, m: Option<&str>) -> Resultado<()> {
+        self.reg.anotar(format!("revocar:{}", m.unwrap_or("-")));
+        Ok(())
+    }
+    async fn restaurar(&self, _c: &Contexto, _a: AutorizadoId) -> Resultado<()> {
+        self.reg.anotar("restaurar");
+        Ok(())
+    }
+    async fn editar(&self, _c: &Contexto, _a: AutorizadoId, n: &NombrePersona, e: &Email) -> Resultado<()> {
+        self.reg.anotar(format!("editar:{}:{}", n.as_str(), e.as_str()));
+        Ok(())
+    }
+    async fn pagos(&self, _c: &Contexto, _t: TenantId, _a: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>> {
+        Ok(vec![])
+    }
+    async fn planes(&self, _c: &Contexto, _t: TenantId) -> Resultado<Vec<Plan>> {
+        Ok(vec![])
+    }
+    async fn crear_plan(&self, _c: &Contexto, _t: TenantId, p: &NuevoPlan) -> Resultado<PlanId> {
+        self.reg.anotar(format!("plan:{}", p.nombre));
+        Ok(PlanId(Uuid::nil()))
+    }
+    async fn activar_plan(&self, _c: &Contexto, _p: PlanId, a: bool) -> Resultado<()> {
+        self.reg.anotar(format!("activar:{a}"));
+        Ok(())
+    }
+    async fn dar_rol_por_correo(&self, _c: &Contexto, _t: TenantId, e: &Email, r: Rol) -> Resultado<bool> {
+        self.reg.anotar(format!("rol:{}:{}", e.as_str(), r.como_texto()));
+        Ok(true)
+    }
+    async fn permitir_intento(&self, clave: &str, _max: u32, _s: u32) -> Resultado<bool> {
+        // "bot" en la clave simula que ya pasó el límite.
+        Ok(!clave.contains("bot"))
+    }
+}
+
 fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<Registro>) {
     let reg = Arc::new(Registro::default());
     let f = Arc::new(Falso { reg: reg.clone(), registro_abierto, lecciones, certifica });
     (
         Lms {
             identidad: f.clone(),
+            acceso: f.clone(),
             catalogo: f.clone(),
             aprendizaje: f.clone(),
             evaluaciones: f.clone(),
@@ -204,24 +306,97 @@ fn ctx() -> Contexto {
 }
 
 #[tokio::test]
-async fn registro_une_a_la_institucion() {
+async fn registro_sin_verificacion_deja_la_solicitud() {
     let (lms, reg) = lms(true, 1, false);
-    lms.registrar("cartec", "Ana@Cartec.pe", "una-clave-larga", "Ana").await.unwrap();
-    assert_eq!(reg.vistas(), vec!["registrar:ana@cartec.pe", "unirse:cartec"]);
+    lms.registrar("cartec", "Ana@Cartec.pe", "una-clave-larga", "Ana", None).await.unwrap();
+    assert_eq!(reg.vistas(), vec!["autorizado?:ana@cartec.pe", "registrar:ana@cartec.pe", "acceso:cartec:Ana Pérez"]);
 }
 
 #[tokio::test]
-async fn registro_cerrado_no_crea_cuenta() {
+async fn registro_con_verificacion_no_une_todavia() {
+    let (lms, reg) = lms(true, 1, false);
+    let r = lms.registrar("cartec", "verifica@cartec.pe", "una-clave-larga", "Ana", None).await.unwrap();
+    assert!(matches!(r, dominio::identidad::Registro::VerificarCorreo));
+    assert_eq!(reg.vistas(), vec!["autorizado?:verifica@cartec.pe", "registrar:verifica@cartec.pe"], "sin sesión todavía no activa");
+}
+
+#[tokio::test]
+async fn el_primer_ingreso_completa_la_union_con_el_nombre_de_auth() {
+    let (lms, reg) = lms(true, 1, false);
+    lms.ingresar("ok@cartec.pe", "una-clave-larga", Some("cartec"), None).await.unwrap();
+    assert_eq!(reg.vistas(), vec!["ingresar", "acceso:cartec:Ana Pérez"]);
+}
+
+#[tokio::test]
+async fn ingresar_sin_institucion_no_pide_acceso() {
+    let (abierta, reg) = lms(true, 1, false);
+    abierta.ingresar("ok@cartec.pe", "una-clave-larga", None, None).await.unwrap();
+    assert_eq!(reg.vistas(), vec!["ingresar"]);
+}
+
+/// Sin autorización: no queda ninguna sesión abierta, y el error explica
+/// qué pasa y qué hacer.
+#[tokio::test]
+async fn no_autorizado_no_entra_y_se_cierra_la_sesion() {
     let (lms, reg) = lms(false, 1, false);
-    let e = lms.registrar("cartec", "ana@cartec.pe", "una-clave-larga", "Ana").await.unwrap_err();
-    assert_eq!(e, ErrorDominio::Regla(ReglaIncumplida::RegistroCerrado));
-    assert!(reg.vistas().is_empty(), "no debe llamar a Amplify Auth");
+    let e = lms.ingresar("ok@cartec.pe", "una-clave-larga", Some("cartec"), None).await.unwrap_err();
+    assert!(matches!(e, ErrorDominio::AccesoRestringido { codigo: "ACCESO_NO_AUTORIZADO", .. }), "{e:?}");
+    assert_eq!(reg.vistas(), vec!["ingresar", "acceso:cartec:Ana Pérez", "salir"]);
+}
+
+#[tokio::test]
+async fn dashboard_valida_antes_de_llamar_a_la_base() {
+    let (lms, reg) = lms(true, 1, false);
+    let plan = "00000000-0000-0000-0000-0000000000aa".to_string();
+    let aut = "00000000-0000-0000-0000-000000000001";
+    let bien = PeriodoEntrada { plan_id: plan.clone(), metodo: Some("yape".into()), monto_centimos: Some(5000), ..Default::default() };
+    lms.autorizar(&ctx(), "cartec", " Carla@Correo.PE ", "Carla  Nueva", &bien).await.unwrap();
+    let sin_metodo = PeriodoEntrada { plan_id: plan.clone(), monto_centimos: Some(5000), ..Default::default() };
+    assert!(matches!(lms.renovar_acceso(&ctx(), aut, &sin_metodo).await.unwrap_err(), ErrorDominio::Validacion(_)));
+    let fecha_mala = PeriodoEntrada { plan_id: plan.clone(), inicio: Some("31/01/2027".into()), ..Default::default() };
+    assert!(matches!(lms.renovar_acceso(&ctx(), aut, &fecha_mala).await.unwrap_err(), ErrorDominio::Validacion(_)));
+    assert!(lms.autorizar(&ctx(), "cartec", "no-es-correo", "Carla", &bien).await.is_err());
+    let beca = PeriodoEntrada { plan_id: plan, ..Default::default() };
+    lms.renovar_acceso(&ctx(), aut, &beca).await.unwrap();
+    lms.revocar_acceso(&ctx(), aut, Some("  pidió   la baja ")).await.unwrap();
+    assert!(lms.dar_rol_por_correo(&ctx(), "cartec", "x@y.pe", "alumno").await.is_err());
+    lms.dar_rol_por_correo(&ctx(), "cartec", "X@Y.pe", "docente").await.unwrap();
+    let vistas: Vec<String> = reg.vistas().into_iter().filter(|v| v != "mi_contexto").collect();
+    assert_eq!(vistas, vec!["autorizar:carla@correo.pe:Carla Nueva:yape", "renovar", "revocar:pidió la baja", "rol:x@y.pe:docente"]);
+}
+
+#[tokio::test]
+async fn recuperar_y_reenviar_validan_el_correo_y_el_token() {
+    let (lms, reg) = lms(true, 1, false);
+    lms.reenviar_verificacion("cartec", " Ana@Cartec.pe ", None).await.unwrap();
+    lms.pedir_restablecer("cartec", "ana@cartec.pe", None).await.unwrap();
+    assert!(matches!(lms.pedir_restablecer("cartec", "no-es-correo", None).await.unwrap_err(), ErrorDominio::Validacion(_)));
+    assert_eq!(lms.restablecer("tok\r\nmalo", "una-clave-larga").await.unwrap_err(), ErrorDominio::Regla(ReglaIncumplida::EnlaceVencido));
+    assert!(matches!(lms.restablecer("tok123", "corta").await.unwrap_err(), ErrorDominio::Validacion(_)));
+    lms.restablecer("tok123", "una-clave-larga").await.unwrap();
+    assert_eq!(
+        reg.vistas(),
+        vec!["autorizado?:ana@cartec.pe", "reenviar:ana@cartec.pe", "autorizado?:ana@cartec.pe", "olvide:ana@cartec.pe", "restablecer"]
+    );
+}
+
+#[tokio::test]
+async fn correo_no_autorizado_no_crea_cuenta() {
+    let (lms, reg) = lms(true, 1, false);
+    // Misma respuesta que un correo autorizado: un bot no aprende nada.
+    let r = lms.registrar("cartec", "intruso@correo.pe", "una-clave-larga", "Ana", None).await.unwrap();
+    assert!(matches!(r, dominio::identidad::Registro::VerificarCorreo));
+    assert_eq!(reg.vistas(), vec!["autorizado?:intruso@correo.pe"], "no debe llamar a Amplify Auth");
+    // Tampoco gasta un correo al pedir reenvío o recuperar la contraseña.
+    lms.reenviar_verificacion("cartec", "intruso@correo.pe", Some("1.1.1.1")).await.unwrap();
+    lms.pedir_restablecer("cartec", "intruso@correo.pe", Some("1.1.1.1")).await.unwrap();
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("reenviar") || v.starts_with("olvide")));
 }
 
 #[tokio::test]
 async fn ingreso_con_datos_malformados_no_revela_nada() {
     let (lms, reg) = lms(true, 1, false);
-    assert_eq!(lms.ingresar("no-es-correo", "x").await.unwrap_err(), ErrorDominio::CredencialesInvalidas);
+    assert_eq!(lms.ingresar("no-es-correo", "x", None, None).await.unwrap_err(), ErrorDominio::CredencialesInvalidas);
     assert!(reg.vistas().is_empty(), "ni siquiera llega al proveedor");
 }
 
@@ -237,7 +412,7 @@ async fn sin_token_no_hay_acciones_privadas() {
 async fn inscribirse_se_une_primero() {
     let (lms, reg) = lms(true, 1, false);
     lms.inscribirme(&ctx(), "cartec", CursoId(Uuid::nil())).await.unwrap();
-    assert_eq!(reg.vistas(), vec!["unirse:cartec", "inscribir"]);
+    assert_eq!(reg.vistas(), vec!["inscribir"]);
 }
 
 #[tokio::test]
@@ -296,6 +471,7 @@ impl RepositorioGestion for FalsoGestion {
             institucion: "CARTEC".into(),
             nombre: Some("Ana".into()),
             roles: self.roles.clone(),
+            acceso_vence: None,
         })
     }
     async fn cursos_gestionados(&self, _ctx: &Contexto, _t: TenantId) -> Resultado<Vec<CursoGestionado>> {
@@ -542,4 +718,14 @@ async fn tipo_no_permitido_ni_llega_a_la_base() {
     let r = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Script", "x.html", "text/html", 10).await;
     assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::ArchivoNoPermitido)));
     assert!(reg.vistas().is_empty());
+}
+
+#[tokio::test]
+async fn un_bot_que_insiste_recibe_demasiados_intentos_sin_tocar_auth() {
+    let (lms, reg) = lms(true, 1, false);
+    let e = lms.registrar("cartec", "ana@cartec.pe", "una-clave-larga", "Ana", Some("bot-ip")).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::DemasiadosIntentos);
+    let e = lms.ingresar("ok@cartec.pe", "una-clave-larga", Some("cartec"), Some("bot-ip")).await.unwrap_err();
+    assert_eq!(e, ErrorDominio::DemasiadosIntentos);
+    assert!(reg.vistas().is_empty(), "ni el registro ni Auth: {:?}", reg.vistas());
 }

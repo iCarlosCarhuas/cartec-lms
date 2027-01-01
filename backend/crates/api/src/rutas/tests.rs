@@ -11,6 +11,7 @@ use tower::ServiceExt;
 
 use aplicacion::puertos::*;
 use aplicacion::{Contexto, Lms};
+use dominio::acceso::*;
 use dominio::aprendizaje::*;
 use dominio::catalogo::*;
 use dominio::certificado::*;
@@ -30,16 +31,77 @@ fn caido<T>() -> Resultado<T> {
 
 #[async_trait]
 impl ProveedorIdentidad for Caido {
-    async fn registrar(&self, _: &Credenciales, _: &NombrePersona) -> Resultado<Sesion> {
+    async fn registrar(&self, _: &Credenciales, _: &NombrePersona) -> Resultado<Registro> {
         caido()
     }
     async fn ingresar(&self, _: &Credenciales) -> Resultado<Sesion> {
+        caido()
+    }
+    async fn reenviar_verificacion(&self, _: &Email) -> Resultado<()> {
+        caido()
+    }
+    async fn pedir_restablecer(&self, _: &Email) -> Resultado<()> {
+        caido()
+    }
+    async fn restablecer(&self, _: &TokenRestablecer, _: &Contrasena) -> Resultado<()> {
         caido()
     }
     async fn renovar(&self, _: &TokenSesion) -> Resultado<TokenAcceso> {
         caido()
     }
     async fn salir(&self, _: &TokenSesion) -> Resultado<()> {
+        caido()
+    }
+}
+#[async_trait]
+impl RepositorioAcceso for Caido {
+    async fn correo_autorizado(&self, _: &Slug, _: &Email) -> Resultado<bool> {
+        caido()
+    }
+    async fn activar_acceso(&self, _: &Contexto, _: &Slug, _: Option<&NombrePersona>) -> Resultado<EstadoAcceso> {
+        caido()
+    }
+    async fn autorizados(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Autorizado>> {
+        caido()
+    }
+    async fn autorizar(
+        &self,
+        _: &Contexto,
+        _: TenantId,
+        _: &Email,
+        _: &NombrePersona,
+        _: &Periodo,
+    ) -> Resultado<(AutorizadoId, PeriodoDado)> {
+        caido()
+    }
+    async fn renovar(&self, _: &Contexto, _: AutorizadoId, _: &Periodo) -> Resultado<PeriodoDado> {
+        caido()
+    }
+    async fn revocar(&self, _: &Contexto, _: AutorizadoId, _: Option<&str>) -> Resultado<()> {
+        caido()
+    }
+    async fn restaurar(&self, _: &Contexto, _: AutorizadoId) -> Resultado<()> {
+        caido()
+    }
+    async fn editar(&self, _: &Contexto, _: AutorizadoId, _: &NombrePersona, _: &Email) -> Resultado<()> {
+        caido()
+    }
+    async fn pagos(&self, _: &Contexto, _: TenantId, _: Option<AutorizadoId>) -> Resultado<Vec<PagoRegistrado>> {
+        caido()
+    }
+    async fn planes(&self, _: &Contexto, _: TenantId) -> Resultado<Vec<Plan>> {
+        caido()
+    }
+    async fn crear_plan(&self, _: &Contexto, _: TenantId, _: &NuevoPlan) -> Resultado<PlanId> {
+        caido()
+    }
+    async fn activar_plan(&self, _: &Contexto, _: PlanId, _: bool) -> Resultado<()> {
+        caido()
+    }
+    async fn dar_rol_por_correo(&self, _: &Contexto, _: TenantId, _: &Email, _: Rol) -> Resultado<bool> {
+        caido()
+    }
+    async fn permitir_intento(&self, _: &str, _: u32, _: u32) -> Resultado<bool> {
         caido()
     }
 }
@@ -72,9 +134,6 @@ impl RepositorioCatalogo for Caido {
 }
 #[async_trait]
 impl RepositorioAprendizaje for Caido {
-    async fn unirse(&self, _: &Contexto, _: &Slug, _: Option<&NombrePersona>) -> Resultado<TenantId> {
-        caido()
-    }
     async fn inscribir(&self, _: &Contexto, _: CursoId) -> Resultado<InscripcionId> {
         caido()
     }
@@ -165,6 +224,7 @@ fn app() -> axum::Router {
     let c = Arc::new(Caido);
     let lms = Lms {
         identidad: c.clone(),
+        acceso: c.clone(),
         catalogo: c.clone(),
         aprendizaje: c.clone(),
         evaluaciones: c.clone(),
@@ -300,4 +360,66 @@ async fn leccion_con_codigo_iframe_se_rechaza_antes_del_backend() {
     let (e, _, c) = llamar(req).await;
     assert_eq!(e, StatusCode::BAD_REQUEST);
     assert!(c["mensaje"].as_str().unwrap().contains("iframe"));
+}
+
+#[tokio::test]
+async fn recuperar_con_correo_invalido_es_400_y_no_llama_a_auth() {
+    let req = Request::post("/v1/auth/contrasena/olvide")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"email":"no-es-correo"}"#))
+        .unwrap();
+    let (e, _, c) = llamar(req).await;
+    assert_eq!((e, c["error"].as_str()), (StatusCode::BAD_REQUEST, Some("VALIDACION")));
+}
+
+#[test]
+fn errores_de_cuenta_tienen_su_estado_y_codigo() {
+    use axum::response::IntoResponse;
+    use dominio::ReglaIncumplida;
+    let r = crate::error::ErrorApi::from(ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar)).into_response();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let r = crate::error::ErrorApi::from(ErrorDominio::Regla(ReglaIncumplida::CorreoYaRegistrado)).into_response();
+    assert_eq!(r.status(), StatusCode::CONFLICT);
+    let r = crate::error::ErrorApi::from(ErrorDominio::DemasiadosIntentos).into_response();
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn correo_no_autorizado_es_403_con_su_mensaje() {
+    use axum::response::IntoResponse;
+    let e = dominio::acceso::EstadoAcceso::NoAutorizado.como_error().unwrap();
+    let r = crate::error::ErrorApi::from(e).into_response();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let cuerpo: serde_json::Value = serde_json::from_slice(&r.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(cuerpo["error"], "ACCESO_NO_AUTORIZADO");
+    assert!(cuerpo["mensaje"].as_str().unwrap().contains("registre este correo"));
+}
+
+#[tokio::test]
+async fn panel_de_acceso_pide_sesion_y_valida_la_entrada() {
+    let (e, _, c) = llamar(get("/v1/instituciones/cartec/autorizados")).await;
+    assert_eq!((e, c["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("SIN_SESION")));
+    let req = Request::post("/v1/autorizados/no-es-uuid/renovar")
+        .header("content-type", "application/json")
+        .header("authorization", "Bearer jwt")
+        .body(Body::from(r#"{"plan_id":"00000000-0000-0000-0000-000000000001","metodo":"yape"}"#))
+        .unwrap();
+    let (e, _, _) = llamar(req).await;
+    assert_eq!(e, StatusCode::BAD_REQUEST);
+    let req = Request::post("/v1/instituciones/cartec/planes")
+        .header("content-type", "application/json")
+        .header("authorization", "Bearer jwt")
+        .body(Body::from(r#"{"nombre":"X","duracion_dias":30,"precio_centimos":5000}"#))
+        .unwrap();
+    let (e, _, c) = llamar(req).await;
+    assert_eq!((e, c["error"].as_str()), (StatusCode::BAD_REQUEST, Some("VALIDACION")), "nombre muy corto, antes de llamar a la base");
+}
+
+#[test]
+fn ip_del_cliente_sale_de_x_forwarded_for() {
+    let mut h = axum::http::HeaderMap::new();
+    h.insert("x-forwarded-for", "190.42.1.7, 10.0.0.1".parse().unwrap());
+    assert_eq!(super::ip_cliente(&h).as_deref(), Some("190.42.1.7"));
+    h.insert("x-forwarded-for", "no-es-ip".parse().unwrap());
+    assert_eq!(super::ip_cliente(&h), None);
 }

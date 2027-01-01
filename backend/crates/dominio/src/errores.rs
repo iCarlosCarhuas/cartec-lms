@@ -20,6 +20,12 @@ pub enum ReglaIncumplida {
     ArchivoDemasiadoGrande,
     CuotaExcedida,
     SubidaIncompleta,
+    CorreoSinVerificar,
+    CorreoYaRegistrado,
+    EnlaceVencido,
+    PlanInvalido,
+    CorreoEnlazado,
+    SinCuenta,
 }
 
 impl ReglaIncumplida {
@@ -37,6 +43,12 @@ impl ReglaIncumplida {
             Self::ArchivoDemasiadoGrande => "ARCHIVO_DEMASIADO_GRANDE",
             Self::CuotaExcedida => "CUOTA_EXCEDIDA",
             Self::SubidaIncompleta => "SUBIDA_INCOMPLETA",
+            Self::CorreoSinVerificar => "CORREO_SIN_VERIFICAR",
+            Self::CorreoYaRegistrado => "CORREO_REGISTRADO",
+            Self::EnlaceVencido => "ENLACE_VENCIDO",
+            Self::PlanInvalido => "PLAN_INVALIDO",
+            Self::CorreoEnlazado => "CORREO_ENLAZADO",
+            Self::SinCuenta => "SIN_CUENTA",
         }
     }
 
@@ -54,6 +66,12 @@ impl ReglaIncumplida {
             Self::ArchivoDemasiadoGrande => "El archivo pesa más de lo permitido para su tipo.",
             Self::CuotaExcedida => "La academia llegó a su límite de almacenamiento. Borra materiales viejos o pide más espacio.",
             Self::SubidaIncompleta => "El archivo no llegó completo. Vuelve a subirlo.",
+            Self::CorreoSinVerificar => "Tu correo todavía no está verificado. Te enviamos un enlace: ábrelo y luego vuelve a ingresar.",
+            Self::CorreoYaRegistrado => "Ese correo ya tiene una cuenta. Ingresa con él o recupera tu contraseña.",
+            Self::EnlaceVencido => "El enlace venció o ya se usó. Pide uno nuevo.",
+            Self::PlanInvalido => "Ese plan no existe o está desactivado. Elige otro.",
+            Self::CorreoEnlazado => "Esa persona ya creó su cuenta con este correo: no se puede cambiar.",
+            Self::SinCuenta => "Ese correo todavía no tiene cuenta. Pide a la persona que la cree y vuelve a intentarlo.",
         }
     }
 
@@ -72,6 +90,12 @@ impl ReglaIncumplida {
             Self::ArchivoDemasiadoGrande,
             Self::CuotaExcedida,
             Self::SubidaIncompleta,
+            Self::CorreoSinVerificar,
+            Self::CorreoYaRegistrado,
+            Self::EnlaceVencido,
+            Self::PlanInvalido,
+            Self::CorreoEnlazado,
+            Self::SinCuenta,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))
@@ -98,6 +122,10 @@ pub enum ErrorDominio {
     /// Falla de infraestructura. El detalle va al log, nunca al usuario.
     #[error("demasiados intentos, espera un momento")]
     DemasiadosIntentos,
+    /// Tiene cuenta pero no acceso (pendiente, rechazada, vencida).
+    /// El mensaje es para la persona y puede traer una fecha o un motivo.
+    #[error("acceso restringido: {codigo}")]
+    AccesoRestringido { codigo: &'static str, mensaje: String },
     #[error("servicio no disponible")]
     NoDisponible(String),
 }

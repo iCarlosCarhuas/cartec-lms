@@ -5,11 +5,13 @@
 //! Postgres propio, Supabase o una base en memoria para pruebas, y estos
 //! casos de uso no cambiarían ni una línea.
 
+mod acceso;
 pub mod casos_de_uso;
 mod gestion;
 mod materiales;
 pub mod puertos;
 
+pub use acceso::PeriodoEntrada;
 pub use casos_de_uso::{DetalleCurso, Lms};
 pub use gestion::{PanelDocente, PreguntaEntrada};
 pub use materiales::{AlmacenNoConfigurado, EnlaceMaterial};

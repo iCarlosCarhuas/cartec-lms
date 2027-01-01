@@ -23,10 +23,40 @@ grant execute on function pruebas.espera_error(text, text) to anon, authenticate
 create table pruebas.memo (clave text primary key, valor text);
 grant select, insert, update on pruebas.memo to anon, authenticated;
 
+-- Atajo de las pruebas: la persona pide acceso y el admin la acepta
+-- (flujo de la migración 10). Corre como dueño y cambia de rol adentro.
+create function pruebas.entrar_aceptado(p_sub text, p_nombre text) returns void
+  language plpgsql as $f$
+declare v_plan uuid;
+begin
+  perform set_config('role', 'authenticated', true);
+  -- El admin autoriza su correo con un plan...
+  perform set_config('request.jwt.claims', '{"sub":"admin-cartec"}', true);
+  select id into v_plan from public.planes where nombre = 'Mensual de prueba';
+  if v_plan is null then
+    insert into public.planes (tenant_id, nombre, duracion_dias, precio_centimos)
+    select id, 'Mensual de prueba', 30, 5000 from public.tenants where slug = 'cartec'
+    returning id into v_plan;
+  end if;
+  if not exists (select 1 from public.alumnos_autorizados where email = p_sub || '@prueba.pe') then
+    perform public.autorizar_alumno((select id from public.tenants where slug = 'cartec'), p_sub || '@prueba.pe',
+                                    p_nombre, v_plan, null, null, 'efectivo', 'prueba');
+  end if;
+  -- ...y la persona entra con ese correo.
+  perform set_config('request.jwt.claims', json_build_object('sub', p_sub)::text, true);
+  perform public.activar_acceso('cartec', p_nombre);
+end $f$;
+grant execute on function pruebas.entrar_aceptado(text, text) to authenticated;
+
 -- Datos de la prueba (como dueño, sin RLS) -----------------------------
 insert into public.tenants (id, slug, nombre, registro_abierto)
 values ('00000000-0000-0000-0000-0000000000b2', 'otra-academia', 'Otra Academia', false);
 insert into public.perfiles values ('admin-cartec', 'Admin CARTEC'), ('docente-otra', 'Docente Otra');
+-- Cuentas de Auth (correo verificado) de las personas de las pruebas.
+insert into auth."user" (id, name, email, "emailVerified")
+select sub, sub, sub || '@prueba.pe', true
+from unnest(array['admin-cartec', 'docente-otra', 'alumno-a', 'alumno-b', 'nuevo-c', 'nuevo-d', 'nuevo-e']) sub
+on conflict do nothing;
 insert into public.membresias (tenant_id, usuario_id, rol)
 select id, 'admin-cartec', 'admin' from public.tenants where slug = 'cartec';
 insert into public.membresias values ('00000000-0000-0000-0000-0000000000b2', 'docente-otra', 'docente');
@@ -43,21 +73,22 @@ end $$;
 select pruebas.espera_error('select * from public.contenidos_leccion', 'permission denied');
 select pruebas.espera_error('select * from public.inscripciones', 'permission denied');
 select pruebas.espera_error('select * from public.respuestas_correctas', 'permission denied');
-select pruebas.espera_error('select public.unirse_a_institucion(''cartec'')', 'permission denied');
+select pruebas.espera_error('select * from public.activar_acceso(''cartec'')', 'permission denied');
 do $$ begin
   assert (select cursos_activos from public.estadisticas_publicas('cartec')) = 3, 'estadísticas públicas';
 end $$;
 
 -- 2. Alumno A se une, se inscribe y avanza -----------------------------
 reset role; set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
-select public.unirse_a_institucion('cartec', 'Ana Alumna');
-select public.unirse_a_institucion('cartec', 'Ana Alumna');   -- idempotente
+select pruebas.entrar_aceptado('alumno-a', 'Ana Alumna');
+select pruebas.entrar_aceptado('alumno-a', 'Ana Alumna');   -- idempotente
+reset role; set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
 do $$ begin
   assert (select count(*) from public.membresias) = 1, 'A ve solo su membresía';
   assert (select count(*) from public.contenidos_leccion) = 0, 'sin inscripción no ve contenidos';
   assert (select count(*) from public.evaluaciones) = 0, 'sin inscripción no ve evaluaciones';
 end $$;
-select pruebas.espera_error('select public.unirse_a_institucion(''otra-academia'')', 'REGISTRO_CERRADO');
+do $$ begin assert (select estado from public.activar_acceso('otra-academia')) = 'no_autorizado', 'sin autorización en otra academia'; end $$;
 
 -- Curso de física (publicado)
 insert into pruebas.memo
@@ -146,7 +177,8 @@ end $$;
 
 -- 4. Alumno B no ve nada de A -------------------------------------------
 reset role; set request.jwt.claims = '{"sub":"alumno-b"}'; set role authenticated;
-select public.unirse_a_institucion('cartec', 'Beto Alumno');
+select pruebas.entrar_aceptado('alumno-b', 'Beto Alumno');
+reset role; set request.jwt.claims = '{"sub":"alumno-b"}'; set role authenticated;
 do $$ begin
   assert (select count(*) from public.inscripciones) = 0, 'B no ve inscripciones de A';
   assert (select count(*) from public.progreso_lecciones) = 0, 'B no ve progreso de A';

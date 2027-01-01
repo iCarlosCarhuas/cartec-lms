@@ -33,6 +33,26 @@ pub struct RegistroIn {
 pub struct IngresoIn {
     pub email: String,
     pub contrasena: String,
+    /// Institución desde la que entra (slug). Sirve para unirla en su
+    /// primer ingreso, después de verificar el correo.
+    #[serde(default)]
+    pub institucion: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CorreoIn {
+    pub email: String,
+    /// Institución (slug). Sin ella, la de por defecto de la app.
+    #[serde(default)]
+    pub institucion: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestablecerIn {
+    pub token: String,
+    pub contrasena: String,
 }
 
 #[derive(Deserialize)]
@@ -477,6 +497,8 @@ pub struct ContextoOut {
     pub roles: Vec<&'static str>,
     pub puede_ensenar: bool,
     pub es_admin: bool,
+    /// "AAAA-MM-DD" o null. La app avisa cuando faltan 7 días o menos.
+    pub acceso_vence: Option<String>,
 }
 
 impl From<MiContexto> for ContextoOut {
@@ -484,6 +506,7 @@ impl From<MiContexto> for ContextoOut {
         Self {
             puede_ensenar: c.puede_ensenar(),
             es_admin: c.tiene(dominio::gestion::Rol::Admin),
+            acceso_vence: c.acceso_vence.as_ref().map(|f| f.as_str().to_owned()),
             roles: c.roles.iter().map(|r| r.como_texto()).collect(),
             institucion: c.institucion,
             nombre: c.nombre,
@@ -697,4 +720,205 @@ impl From<EnlaceMaterial> for EnlaceOut {
 #[derive(Serialize)]
 pub struct EstadoOut {
     pub estado: &'static str,
+}
+
+// ------------------------------ Acceso --------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeriodoIn {
+    pub plan_id: String,
+    #[serde(default)]
+    pub inicio: Option<String>,
+    #[serde(default)]
+    pub monto_centimos: Option<i64>,
+    #[serde(default)]
+    pub metodo: Option<String>,
+    #[serde(default)]
+    pub referencia: Option<String>,
+}
+
+impl From<PeriodoIn> for aplicacion::PeriodoEntrada {
+    fn from(p: PeriodoIn) -> Self {
+        Self { plan_id: p.plan_id, inicio: p.inicio, monto_centimos: p.monto_centimos, metodo: p.metodo, referencia: p.referencia }
+    }
+}
+
+/// Alta en el dashboard: correo + nombre + el periodo y su pago.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutorizarIn {
+    pub email: String,
+    pub nombre: String,
+    pub plan_id: String,
+    #[serde(default)]
+    pub inicio: Option<String>,
+    #[serde(default)]
+    pub monto_centimos: Option<i64>,
+    #[serde(default)]
+    pub metodo: Option<String>,
+    #[serde(default)]
+    pub referencia: Option<String>,
+}
+
+impl AutorizarIn {
+    pub fn periodo(&self) -> aplicacion::PeriodoEntrada {
+        aplicacion::PeriodoEntrada {
+            plan_id: self.plan_id.clone(),
+            inicio: self.inicio.clone(),
+            monto_centimos: self.monto_centimos,
+            metodo: self.metodo.clone(),
+            referencia: self.referencia.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditarAutorizadoIn {
+    pub email: String,
+    pub nombre: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotivoIn {
+    #[serde(default)]
+    pub motivo: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RolPorCorreoIn {
+    pub email: String,
+    pub rol: String,
+}
+
+#[derive(Deserialize)]
+pub struct PagosQuery {
+    pub autorizado: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NuevoPlanIn {
+    pub nombre: String,
+    pub duracion_dias: u32,
+    pub precio_centimos: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActivoIn {
+    pub activo: bool,
+}
+
+#[derive(Serialize)]
+pub struct AutorizadoOut {
+    pub id: Uuid,
+    pub email: String,
+    pub nombre: String,
+    pub cuenta_creada: bool,
+    pub plan: Option<String>,
+    pub inicio: Option<String>,
+    pub vence: Option<String>,
+    pub estado: String,
+    pub dias_restantes: Option<i32>,
+    pub motivo_revocacion: Option<String>,
+}
+
+impl From<dominio::acceso::Autorizado> for AutorizadoOut {
+    fn from(a: dominio::acceso::Autorizado) -> Self {
+        Self {
+            id: a.id.0,
+            email: a.email,
+            nombre: a.nombre,
+            cuenta_creada: a.cuenta_creada,
+            plan: a.plan,
+            inicio: a.inicio.map(|f| f.as_str().into()),
+            vence: a.vence.map(|f| f.as_str().into()),
+            estado: a.estado,
+            dias_restantes: a.dias_restantes,
+            motivo_revocacion: a.motivo_revocacion,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct AltaOut {
+    pub id: Uuid,
+    pub inicio: String,
+    pub vence: String,
+}
+
+#[derive(Serialize)]
+pub struct PagoOut {
+    pub id: Uuid,
+    pub autorizado_id: Uuid,
+    pub email: String,
+    pub nombre: String,
+    pub plan: String,
+    pub monto_centimos: i64,
+    pub moneda: String,
+    pub metodo: String,
+    pub referencia: Option<String>,
+    pub pagado_en: String,
+    pub inicio: String,
+    pub vence: String,
+    pub registrado_por: Option<String>,
+}
+
+impl From<dominio::acceso::PagoRegistrado> for PagoOut {
+    fn from(p: dominio::acceso::PagoRegistrado) -> Self {
+        Self {
+            id: p.id,
+            autorizado_id: p.autorizado.0,
+            email: p.email,
+            nombre: p.nombre,
+            plan: p.plan,
+            monto_centimos: p.monto_centimos,
+            moneda: p.moneda,
+            metodo: p.metodo,
+            referencia: p.referencia,
+            pagado_en: p.pagado_en,
+            inicio: p.inicio.as_str().into(),
+            vence: p.vence.as_str().into(),
+            registrado_por: p.registrado_por,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PeriodoOut {
+    pub inicio: String,
+    pub vence: String,
+}
+
+impl From<dominio::acceso::PeriodoDado> for PeriodoOut {
+    fn from(p: dominio::acceso::PeriodoDado) -> Self {
+        Self { inicio: p.inicio.as_str().into(), vence: p.vence.as_str().into() }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PlanSuscripcionOut {
+    pub id: Uuid,
+    pub nombre: String,
+    pub duracion_dias: u32,
+    pub precio_centimos: i64,
+    pub moneda: String,
+    pub activo: bool,
+}
+
+impl From<dominio::acceso::Plan> for PlanSuscripcionOut {
+    fn from(p: dominio::acceso::Plan) -> Self {
+        Self {
+            id: p.id.0,
+            nombre: p.nombre,
+            duracion_dias: p.duracion_dias,
+            precio_centimos: p.precio_centimos,
+            moneda: p.moneda,
+            activo: p.activo,
+        }
+    }
 }

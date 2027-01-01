@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 
-use dominio::ErrorDominio;
+use dominio::{ErrorDominio, ReglaIncumplida};
 
 pub struct ErrorApi(pub ErrorDominio);
 
@@ -27,10 +27,20 @@ impl IntoResponse for ErrorApi {
             }
             ErrorDominio::NoAutorizado => (StatusCode::FORBIDDEN, "NO_AUTORIZADO", "No tienes permiso para esta acción.".into()),
             ErrorDominio::Conflicto(m) => (StatusCode::CONFLICT, "CONFLICTO", m.clone()),
-            ErrorDominio::Regla(r) => (StatusCode::UNPROCESSABLE_ENTITY, r.codigo(), r.mensaje().into()),
-            ErrorDominio::DemasiadosIntentos => {
-                (StatusCode::TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS", "Demasiados intentos. Espera un momento.".into())
+            ErrorDominio::Regla(r) => {
+                let estado = match r {
+                    ReglaIncumplida::CorreoYaRegistrado => StatusCode::CONFLICT,
+                    ReglaIncumplida::CorreoSinVerificar => StatusCode::FORBIDDEN,
+                    _ => StatusCode::UNPROCESSABLE_ENTITY,
+                };
+                (estado, r.codigo(), r.mensaje().into())
             }
+            ErrorDominio::DemasiadosIntentos => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "DEMASIADOS_INTENTOS",
+                "Hiciste muchos intentos seguidos. Espera un minuto y vuelve a probar.".into(),
+            ),
+            ErrorDominio::AccesoRestringido { codigo, mensaje } => (StatusCode::FORBIDDEN, *codigo, mensaje.clone()),
             ErrorDominio::NoDisponible(detalle) => {
                 // El detalle técnico va al log (CloudWatch), nunca al cliente.
                 tracing::error!(detalle = %detalle, "falla de infraestructura");

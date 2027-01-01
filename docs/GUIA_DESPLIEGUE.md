@@ -81,15 +81,66 @@ aws amplifygen3 db lint --app cartec-lms --env preview --level error            
 
 Los comandos de `aws amplifygen3` necesitan saber de qué app hablas. Por eso todos llevan `--app cartec-lms`; sin eso toman el nombre de la carpeta donde estás (en CloudShell sale `App with name 'cloudshell-user' not found`). También sirven si los corres desde `~/cartec`, donde está el `amplify.jsonc` de la app.
 
-Primero crea tu cuenta desde la app (botón *Entrar al aula* → *Crear cuenta*). Luego:
+Primero crea tu cuenta desde la app (botón *Entrar al aula* → *Crear cuenta*). Luego, en CloudShell:
 
 ```bash
 CORREO=tu-correo@ejemplo.com
+# 1. Tu correo verificado (o abre el enlace que te llega al crear la cuenta)
+aws amplifygen3 backend user edit --app cartec-lms --env preview --email "$CORREO" --email-verified
+# 2. Tu id de usuario
 id=$(aws amplifygen3 backend user get --app cartec-lms --env preview --email "$CORREO" --query Id --output text)
-aws amplifygen3 db query --app cartec-lms "insert into public.membresias (tenant_id, usuario_id, rol)
+# 3. Tu perfil y tus roles de admin y docente (no necesitan suscripción)
+aws amplifygen3 db query --app cartec-lms --env preview \
+  "insert into public.perfiles (usuario_id, nombre) values ('$id', 'Carlos') on conflict do nothing"
+aws amplifygen3 db query --app cartec-lms --env preview "insert into public.membresias (tenant_id, usuario_id, rol)
   select t.id, '$id', r from public.tenants t, unnest(array['admin','docente']) r
-  where t.slug = 'cartec' on conflict do nothing" --env preview
+  where t.slug = 'cartec' on conflict do nothing"
 ```
+
+Desde ahí, en la app verás **Accesos**: ahí creas tus planes y aceptas a los alumnos.
+
+## Cómo entra un alumno (correo autorizado por la academia)
+
+1. La persona **paga** (efectivo, Yape, Plin, transferencia...) y la academia le pide su nombre y el correo que usará.
+2. Un admin entra a **`/cartec-dashboard` → Accesos → Nuevo acceso**, escribe ese correo y su nombre, elige el plan y registra el pago. Queda guardado en la base (`alumnos_autorizados`, `suscripciones`, `pagos`).
+3. **Recién entonces** esa persona puede crear su cuenta con ese correo. Le llega el enlace de verificación de "CARTEC Aula Virtual"; lo abre e ingresa.
+4. Entra hasta la fecha de vencimiento. Desde 7 días antes ve un aviso. **Al vencer, la base le corta el acceso sola** (la regla compara con la fecha de hoy; no hay proceso nocturno). Sus certificados siguen siendo suyos.
+5. Desde el dashboard: **Renovar y registrar pago** (si aún tenía días, el periodo nuevo empieza al terminar esos), **Revocar** con motivo (deja de entrar al instante; lo ve al ingresar), **Restaurar**, **Editar** (el correo no se cambia si ya creó su cuenta), y el **historial de pagos**.
+6. **Equipo:** en la pestaña Equipo se da rol de docente o admin por correo. Si la persona ya tiene cuenta, el rol es inmediato; si no, queda invitada y lo recibe al crear su cuenta con ese correo. Docentes y admins no necesitan suscripción.
+
+Quien no esté en la lista ve *"Ese correo no tiene acceso al aula. Si ya pagaste, pide a la academia que registre este correo."* Si su acceso venció o lo revocaron, ve la fecha o el motivo.
+
+**La seguridad no es esconder la ruta.** `/cartec-dashboard` solo aparece a los admins, pero lo que protege es la API y la base: cada función del dashboard revisa en Postgres que quien llama sea admin de esa academia, y las tablas tienen RLS. Un alumno o docente que escriba la ruta o llame a la API recibe 403. El usuario IAM `cartec` es de AWS y no tiene nada que ver: los admins de la app son correos con rol `admin` en `membresias`.
+
+La suscripción está en 3FN y lista para una pasarela (Culqi, Mercado Pago, Niubiz...): `pagos` ya tiene `origen` (manual | pasarela), `proveedor` e `id_externo` único, así que un webhook solo insertaría pagos sin rehacer nada.
+
+### Bots que prueban correos al azar (cómo no gastar correos ni llamadas)
+
+Un bot puede mandar miles de correos inventados al registro o a "olvidé mi contraseña" para gastar los 100 correos diarios de Amplify o llenar bandejas ajenas. Lo que está hecho:
+
+| Medida | Qué logra |
+|---|---|
+| **Primero la lista, después Auth.** Registro, reenviar verificación y olvidé contraseña preguntan a la base (`correo_autorizado`) antes de llamar a Amplify Auth. | Un correo que no está autorizado **no crea cuenta, no manda correo y no gasta cuota de Auth**. Cuesta una consulta SQL. |
+| **Misma respuesta para todos.** El registro responde "Si la academia registró tu correo, te enviamos un enlace..." exista o no el correo en la lista. | El bot no puede usar el formulario para averiguar qué correos son alumnos (enumeración, OWASP A07). |
+| **Límite por IP y por correo, guardado en la base** (`private.intentos`, clave sha256 con ventana que vence). Correos: 10 por IP y 3 por correo cada hora. Ingresos: 30 por IP y 10 por correo cada 15 min. | Pasado el límite responde 429 *sin* tocar Auth. Si el limitador falla, deja pasar (no bloquea a los alumnos). |
+| **Amplify ya limita** 1 correo por minuto a la misma dirección. | Aunque algo se cuele, no inunda a una persona. |
+
+Lo que **no** se pudo o no conviene:
+
+- **Concurrencia reservada de la Lambda:** esta cuenta tiene un límite total de 10 ejecuciones a la vez y AWS exige dejar 10 sin reservar, así que no se puede reservar. En la práctica ese mismo límite de 10 ya pone techo al gasto: un ataque no puede lanzar más de 10 Lambdas a la vez.
+- **Igualar el tiempo de respuesta** del todo: un correo autorizado tarda un poco más (llama a Auth). La diferencia es pequeña y el límite de intentos impide medirla a escala.
+- **Honeypot** (campo oculto que solo un bot llena): aporta poco aquí, porque Flutter dibuja la pantalla en un canvas y los bots llaman directo a la API sin ver el formulario.
+
+Siguiente paso recomendado, cuando lo decidas:
+
+- **Cloudflare Turnstile** (gratis, el "no soy un robot" sin puzles): necesita que crees el sitio en tu cuenta de Cloudflare y pases la *site key* (pública) y la *secret key* (va en una variable de la Lambda, nunca en el repo ni en el chat). Con eso se agrega la verificación en registro, ingreso y olvidé contraseña.
+- **AWS WAF** con regla de límite por IP delante de la API: unos **5 USD al mes** por la lista de reglas, **1 USD al mes** por regla y **0,60 USD por millón** de peticiones. Para el tráfico de una academia, unos 6 USD al mes. No está activado. Además, la Function URL de Lambda no admite WAF directo: habría que poner CloudFront o API Gateway delante.
+
+### Correos de verificación y contraseña
+
+- Los manda Amplify con su **remitente compartido**, a nombre de "CARTEC Aula Virtual", en español. No hay que configurar nada.
+- Límite: unos **100 correos al día** por cuenta de AWS y región (se reinicia a las 19:00 de Lima, medianoche UTC), y como mucho un correo por minuto a la misma dirección.
+- Si algún día no alcanza, o quieren que salgan desde un dominio propio, la opción más barata es **Amazon SES** (unos 0.10 USD por cada 1 000 correos) conectado como SMTP en `amplify.jsonc` (`platform.customEmail.smtp`). Necesita un dominio propio verificado en SES y salir del *sandbox* de SES (una solicitud a AWS). Con una sola dirección verificada en el sandbox solo sirve para probar.
 
 ## 4. Producción (solo cuando lo apruebes)
 

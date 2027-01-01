@@ -3,6 +3,7 @@
 //! primero en un "tipo con significado" (value object) que solo se puede
 //! construir si es válido. Así un `Email` inválido no puede existir.
 
+pub mod acceso;
 pub mod aprendizaje;
 pub mod catalogo;
 pub mod certificado;

@@ -37,6 +37,7 @@ async fn main() -> Result<(), Fallo> {
     };
     let lms = Lms {
         identidad: amplify.clone(),
+        acceso: amplify.clone(),
         catalogo: amplify.clone(),
         aprendizaje: amplify.clone(),
         evaluaciones: amplify.clone(),

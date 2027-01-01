@@ -21,7 +21,6 @@ use dominio::aprendizaje::{Avance, ContenidoLeccion, CursoEnProgreso, SiguienteL
 use dominio::catalogo::{EstructuraCurso, EvaluacionResumen, Leccion, Modulo, NuevoCurso, ResumenCurso, TerminoBusqueda};
 use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, OpcionParaRendir, PreguntaParaRendir, RespuestasEnviadas, ResultadoIntento};
-use dominio::identidad::NombrePersona;
 use dominio::ids::*;
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
@@ -402,12 +401,6 @@ impl RepositorioCatalogo for ClienteAmplify {
 
 #[async_trait]
 impl RepositorioAprendizaje for ClienteAmplify {
-    async fn unirse(&self, ctx: &Contexto, slug: &Slug, nombre: Option<&NombrePersona>) -> Resultado<TenantId> {
-        let id: Uuid =
-            self.rpc(ctx, "unirse_a_institucion", json!({ "p_slug": slug.as_str(), "p_nombre": nombre.map(|n| n.as_str()) })).await?;
-        Ok(TenantId(id))
-    }
-
     async fn inscribir(&self, ctx: &Contexto, curso: CursoId) -> Resultado<InscripcionId> {
         let id: Uuid = self.rpc(ctx, "inscribirme", json!({ "p_curso": curso.0 })).await?;
         Ok(InscripcionId(id))

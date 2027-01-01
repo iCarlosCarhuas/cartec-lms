@@ -8,7 +8,8 @@
 use std::str::FromStr;
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -16,6 +17,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 use aplicacion::Lms;
+use dominio::identidad::Registro;
 use dominio::ErrorDominio;
 
 use crate::dto::*;
@@ -49,6 +51,9 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/auth/registro", post(registro))
         .route("/v1/auth/ingreso", post(ingreso))
         .route("/v1/auth/renovar", post(renovar))
+        .route("/v1/auth/verificacion/reenviar", post(reenviar_verificacion))
+        .route("/v1/auth/contrasena/olvide", post(olvide_contrasena))
+        .route("/v1/auth/contrasena/restablecer", post(restablecer_contrasena))
         .route("/v1/auth/salir", post(salir))
         // Institución
         .route("/v1/instituciones/{slug}/estadisticas", get(estadisticas))
@@ -58,6 +63,16 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/instituciones/{slug}/yo", get(yo))
         .route("/v1/instituciones/{slug}/panel-docente", get(panel_docente))
         .route("/v1/instituciones/{slug}/miembros", get(miembros))
+        // /cartec-dashboard (solo admin: lo hace cumplir la base)
+        .route("/v1/instituciones/{slug}/autorizados", get(autorizados).post(autorizar))
+        .route("/v1/autorizados/{id}", post(editar_autorizado))
+        .route("/v1/autorizados/{id}/renovar", post(renovar_acceso))
+        .route("/v1/autorizados/{id}/revocar", post(revocar_acceso))
+        .route("/v1/autorizados/{id}/restaurar", post(restaurar_acceso))
+        .route("/v1/instituciones/{slug}/pagos", get(pagos))
+        .route("/v1/instituciones/{slug}/planes", get(planes).post(crear_plan))
+        .route("/v1/planes/{id}/activo", post(activar_plan))
+        .route("/v1/instituciones/{slug}/equipo", post(dar_rol_por_correo))
         .route("/v1/instituciones/{slug}/miembros/{usuario}/roles", post(asignar_rol))
         .route("/v1/instituciones/{slug}/miembros/{usuario}/roles/{rol}", delete(quitar_rol))
         // Cursos y lecciones
@@ -109,13 +124,71 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
 
 // ---------------------------- Identidad -------------------------------
 
-async fn registro(State(lms): Estado, Json(b): Json<RegistroIn>) -> RespuestaApi<(StatusCode, Json<SesionOut>)> {
-    let s = lms.registrar(&b.institucion, &b.email, &b.contrasena, &b.nombre).await?;
-    Ok((StatusCode::CREATED, Json(s.into())))
+/// 201 con la sesión, o 202 cuando hay que verificar el correo antes de
+/// entrar (la app muestra "revisa tu correo").
+/// IP de quien llama, para el límite de intentos. En Lambda la pone la
+/// Function URL en X-Forwarded-For (la primera es la del cliente).
+fn ip_cliente(cabeceras: &HeaderMap) -> Option<String> {
+    let primera = cabeceras.get("x-forwarded-for")?.to_str().ok()?.split(',').next()?.trim();
+    primera.parse::<std::net::IpAddr>().ok().map(|ip| ip.to_string())
 }
 
-async fn ingreso(State(lms): Estado, Json(b): Json<IngresoIn>) -> RespuestaApi<Json<SesionOut>> {
-    Ok(Json(lms.ingresar(&b.email, &b.contrasena).await?.into()))
+const INSTITUCION_POR_DEFECTO: &str = "cartec";
+
+async fn registro(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<RegistroIn>) -> RespuestaApi<Response> {
+    let ip = ip_cliente(&cabeceras);
+    Ok(match lms.registrar(&b.institucion, &b.email, &b.contrasena, &b.nombre, ip.as_deref()).await? {
+        Registro::ConSesion(s) => (StatusCode::CREATED, Json(SesionOut::from(s))).into_response(),
+        Registro::VerificarCorreo => (
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({
+                "verificar_correo": true,
+                // Misma respuesta para correos autorizados y no autorizados.
+                "mensaje": "Si la academia registró tu correo, te enviamos un enlace para activar tu cuenta. Ábrelo y luego ingresa.",
+            })),
+        )
+            .into_response(),
+    })
+}
+
+async fn ingreso(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<IngresoIn>) -> RespuestaApi<Json<SesionOut>> {
+    let ip = ip_cliente(&cabeceras);
+    Ok(Json(lms.ingresar(&b.email, &b.contrasena, b.institucion.as_deref(), ip.as_deref()).await?.into()))
+}
+
+/// Los pedidos de correo responden IGUAL exista o no la cuenta
+/// (OWASP A07: no revelar qué correos están registrados).
+fn correo_en_camino(mensaje: &str) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::ACCEPTED, Json(serde_json::json!({ "ok": true, "mensaje": mensaje })))
+}
+
+async fn reenviar_verificacion(
+    State(lms): Estado,
+    cabeceras: HeaderMap,
+    Json(b): Json<CorreoIn>,
+) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
+    let ip = ip_cliente(&cabeceras);
+    lms.reenviar_verificacion(b.institucion.as_deref().unwrap_or(INSTITUCION_POR_DEFECTO), &b.email, ip.as_deref()).await?;
+    Ok(correo_en_camino(
+        "Si la academia registró ese correo y falta verificarlo, te enviamos un enlace nuevo. Revisa también la carpeta de spam.",
+    ))
+}
+
+async fn olvide_contrasena(
+    State(lms): Estado,
+    cabeceras: HeaderMap,
+    Json(b): Json<CorreoIn>,
+) -> RespuestaApi<(StatusCode, Json<serde_json::Value>)> {
+    let ip = ip_cliente(&cabeceras);
+    lms.pedir_restablecer(b.institucion.as_deref().unwrap_or(INSTITUCION_POR_DEFECTO), &b.email, ip.as_deref()).await?;
+    Ok(correo_en_camino(
+        "Si ese correo tiene una cuenta, te enviamos un enlace para elegir una contraseña nueva. Revisa también la carpeta de spam.",
+    ))
+}
+
+async fn restablecer_contrasena(State(lms): Estado, Json(b): Json<RestablecerIn>) -> RespuestaApi<Json<serde_json::Value>> {
+    lms.restablecer(&b.token, &b.contrasena).await?;
+    Ok(Json(serde_json::json!({ "ok": true, "mensaje": "Listo, ya tienes tu contraseña nueva. Ingresa con ella." })))
 }
 
 async fn renovar(State(lms): Estado, Json(b): Json<SesionIn>) -> RespuestaApi<Json<AccesoOut>> {
@@ -257,6 +330,89 @@ async fn crear_evaluacion(
 
 async fn notas(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<Vec<NotaOut>>> {
     Ok(Json(lms.notas_curso(&ctx, id(&curso)?).await?.into_iter().map(Into::into).collect()))
+}
+
+// ------------------------------ Acceso --------------------------------
+
+async fn autorizados(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<Vec<AutorizadoOut>>> {
+    Ok(Json(lms.autorizados(&ctx, &slug).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn autorizar(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Json(b): Json<AutorizarIn>,
+) -> RespuestaApi<(StatusCode, Json<AltaOut>)> {
+    let (id, p) = lms.autorizar(&ctx, &slug, &b.email, &b.nombre, &b.periodo()).await?;
+    Ok((StatusCode::CREATED, Json(AltaOut { id: id.0, inicio: p.inicio.as_str().into(), vence: p.vence.as_str().into() })))
+}
+
+async fn editar_autorizado(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<EditarAutorizadoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.editar_autorizado(&ctx, &id, &b.nombre, &b.email).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn renovar_acceso(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(id): Path<String>,
+    Json(b): Json<PeriodoIn>,
+) -> RespuestaApi<Json<PeriodoOut>> {
+    Ok(Json(lms.renovar_acceso(&ctx, &id, &b.into()).await?.into()))
+}
+
+async fn revocar_acceso(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>, Json(b): Json<MotivoIn>) -> RespuestaApi<StatusCode> {
+    lms.revocar_acceso(&ctx, &id, b.motivo.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restaurar_acceso(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.restaurar_acceso(&ctx, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn pagos(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Query(q): Query<PagosQuery>,
+) -> RespuestaApi<Json<Vec<PagoOut>>> {
+    Ok(Json(lms.pagos(&ctx, &slug, q.autorizado.as_deref()).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn dar_rol_por_correo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Json(b): Json<RolPorCorreoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.dar_rol_por_correo(&ctx, &slug, &b.email, &b.rol).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn planes(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<Vec<PlanSuscripcionOut>>> {
+    Ok(Json(lms.planes(&ctx, &slug).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn crear_plan(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Json(b): Json<NuevoPlanIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let id = lms.crear_plan(&ctx, &slug, &b.nombre, b.duracion_dias, b.precio_centimos).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: id.0 })))
+}
+
+async fn activar_plan(State(lms): Estado, Ctx(ctx): Ctx, Path(id): Path<String>, Json(b): Json<ActivoIn>) -> RespuestaApi<StatusCode> {
+    lms.activar_plan(&ctx, &id, b.activo).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn miembros(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<Vec<MiembroOut>>> {

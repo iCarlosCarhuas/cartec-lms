@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show TextInput;
@@ -12,14 +14,26 @@ import '../comunes/piezas.dart';
 /// * Autocompletar del navegador / gestor de contraseñas (AutofillGroup).
 /// * El error se muestra junto al formulario, no solo en un aviso fugaz.
 /// * "Recordarme" decide si la sesión sobrevive al cerrar el navegador.
+/// * Cada estado de la cuenta tiene su propia vista, con qué pasa y qué
+///   hacer: "Revisa tu correo", "Tu solicitud está en revisión", "Tu
+///   suscripción venció"... Nunca un error genérico.
 class PantallaIngreso extends StatefulWidget {
-  const PantallaIngreso({super.key, required this.dep, this.volver, this.registro = false});
+  const PantallaIngreso(
+      {super.key, required this.dep, this.volver, this.registro = false, this.verificado = false, this.errorEnlace});
   final Dependencias dep;
   final String? volver;
   final bool registro;
+
+  /// Volvió del enlace de verificación (?verificado=1).
+  final bool verificado;
+
+  /// El enlace venció o ya se usó (?error=...).
+  final String? errorEnlace;
   @override
   State<PantallaIngreso> createState() => _PantallaIngresoState();
 }
+
+enum _Vista { formulario, revisaCorreo, sinAcceso }
 
 class _PantallaIngresoState extends State<PantallaIngreso> {
   final _form = GlobalKey<FormState>();
@@ -27,16 +41,62 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   final _email = TextEditingController();
   final _clave = TextEditingController();
   late bool _registro = widget.registro;
-  bool _ver = false, _enviando = false, _recordar = false;
+  bool _ver = false, _enviando = false, _recordar = false, _correoRegistrado = false;
   String? _error;
+  _Vista _vista = _Vista.formulario;
+  String _mensajeVista = '';
+
+  // Reenviar el enlace: Auth manda como mucho uno por minuto.
+  Timer? _reloj;
+  int _espera = 0;
+  String? _avisoReenvio;
 
   @override
   void dispose() {
+    _reloj?.cancel();
     _nombre.dispose();
     _email.dispose();
     _clave.dispose();
     super.dispose();
   }
+
+  void _mostrar(_Vista v, String mensaje) => setState(() {
+        _vista = v;
+        _mensajeVista = mensaje;
+        _error = null;
+        _avisoReenvio = null;
+      });
+
+  void _esperar(int segundos) {
+    _reloj?.cancel();
+    setState(() => _espera = segundos);
+    _reloj = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _espera--);
+      if (_espera <= 0) t.cancel();
+    });
+  }
+
+  Future<void> _reenviar() async {
+    setState(() => _avisoReenvio = null);
+    try {
+      final m = await widget.dep.sesion.reenviarVerificacion(_email.text);
+      setState(() => _avisoReenvio = m);
+      _esperar(60);
+    } on ErrorLms catch (e) {
+      setState(() => _avisoReenvio = e.mensaje);
+      if (e.estado == 429) _esperar(60);
+    } catch (_) {
+      setState(() => _avisoReenvio = 'No pudimos conectar. Intenta de nuevo.');
+    }
+  }
+
+  void _volverAlFormulario({bool ingresar = true}) => setState(() {
+        _vista = _Vista.formulario;
+        _registro = !ingresar;
+        _error = null;
+        _clave.clear();
+      });
 
   /// Solo volvemos a rutas internas de la app (evita "open redirect").
   String get _destino {
@@ -49,23 +109,87 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
     setState(() {
       _enviando = true;
       _error = null;
+      _correoRegistrado = false;
     });
     try {
       final s = widget.dep.sesion;
       if (_registro) {
-        await s.registrar(_nombre.text, _email.text, _clave.text, recordar: _recordar);
+        final verificar = await s.registrar(_nombre.text, _email.text, _clave.text, recordar: _recordar);
+        if (verificar) {
+          TextInput.finishAutofillContext();
+          _esperar(60);
+          _mostrar(_Vista.revisaCorreo,
+              'Si la academia registró ${_email.text.trim()}, te enviamos un enlace. Ábrelo para activar tu cuenta y después ingresa aquí. '
+              'Si no te llega en unos minutos, pide a la academia que registre tu correo (se hace después de tu pago).');
+          return;
+        }
       } else {
         await s.ingresar(_email.text, _clave.text, recordar: _recordar);
       }
       TextInput.finishAutofillContext();
       if (mounted) context.go(_destino);
     } on ErrorLms catch (e) {
-      setState(() => _error = e.mensaje);
+      switch (e.codigo) {
+        case 'CORREO_SIN_VERIFICAR':
+          _esperar(60);
+          _mostrar(_Vista.revisaCorreo,
+              'Tu correo todavía no está verificado. Te enviamos un enlace nuevo a ${_email.text.trim()}: ábrelo y vuelve a ingresar.');
+        case 'ACCESO_NO_AUTORIZADO' || 'ACCESO_REVOCADO' || 'SUSCRIPCION_VENCIDA':
+          _mostrar(_Vista.sinAcceso, e.mensaje);
+        case 'CORREO_REGISTRADO':
+          setState(() {
+            _error = e.mensaje;
+            _correoRegistrado = true;
+          });
+        default:
+          setState(() => _error = e.mensaje);
+      }
     } catch (_) {
       setState(() => _error = 'No pudimos conectar con el aula. Revisa tu conexión e intenta de nuevo.');
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
+  }
+
+  void _irARecuperar() => context.go(Uri(path: '/recuperar', queryParameters: {
+        if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
+      }).toString());
+
+  /// Vistas de estado: qué pasa con la cuenta y qué puede hacer la persona.
+  Widget _vistaEstado(TextTheme t) {
+    final (icono, color, titulo) = switch (_vista) {
+      _Vista.revisaCorreo => (Icons.mark_email_unread_outlined, ColoresCartec.azulMarino, 'Verifica tu correo'),
+      _ => (Icons.lock_clock_outlined, ColoresCartec.error, 'No tienes acceso por ahora'),
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Center(child: LogoCartec(alto: 56)),
+      const SizedBox(height: Espacio.l),
+      Icon(icono, size: 48, color: color),
+      const SizedBox(height: Espacio.m),
+      Semantics(header: true, child: Text(titulo, textAlign: TextAlign.center, style: t.headlineSmall)),
+      const SizedBox(height: Espacio.m),
+      Semantics(liveRegion: true, child: Text(_mensajeVista, textAlign: TextAlign.center, style: t.bodyLarge)),
+      if (_vista == _Vista.revisaCorreo) ...[
+        const SizedBox(height: Espacio.m),
+        const Text('El correo llega de "CARTEC Aula Virtual". Si no lo ves en unos minutos, revisa la carpeta de spam o promociones.',
+            textAlign: TextAlign.center, style: TextStyle(color: ColoresCartec.gris)),
+        const SizedBox(height: Espacio.xl),
+        OutlinedButton.icon(
+          onPressed: _espera > 0 ? null : _reenviar,
+          icon: const Icon(Icons.refresh),
+          label: Text(_espera > 0 ? 'Puedes reenviarlo en $_espera s' : 'Reenviar el enlace'),
+        ),
+        if (_avisoReenvio != null) ...[
+          const SizedBox(height: Espacio.s),
+          Text(_avisoReenvio!, textAlign: TextAlign.center, style: const TextStyle(color: ColoresCartec.gris)),
+        ],
+        const SizedBox(height: Espacio.m),
+        FilledButton(onPressed: () => _volverAlFormulario(), child: const Text('Ya lo verifiqué: ingresar')),
+      ] else ...[
+        const SizedBox(height: Espacio.xl),
+        FilledButton(onPressed: () => _volverAlFormulario(), child: const Text('Volver')),
+      ],
+    ]);
   }
 
   @override
@@ -77,7 +201,9 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         child: Card(
           child: Padding(
             padding: const EdgeInsets.all(Espacio.xxl),
-            child: Form(
+            child: _vista != _Vista.formulario
+                ? _vistaEstado(t)
+                : Form(
               key: _form,
               child: AutofillGroup(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -89,8 +215,21 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
                         textAlign: TextAlign.center, style: t.headlineSmall),
                   ),
                   const SizedBox(height: Espacio.xs),
-                  Text(_registro ? 'Es gratis y toma un minuto.' : 'Qué bueno verte de nuevo.',
+                  Text(_registro ? 'Usa el correo que registraste en la academia al pagar.' : 'Qué bueno verte de nuevo.',
                       textAlign: TextAlign.center, style: const TextStyle(color: ColoresCartec.gris)),
+                  if (widget.verificado) ...[
+                    const SizedBox(height: Espacio.l),
+                    const AvisoCuenta(
+                        tono: TonoInsignia.exito,
+                        icono: Icons.mark_email_read_outlined,
+                        texto: 'Tu correo quedó verificado. Ya puedes ingresar.'),
+                  ] else if (widget.errorEnlace != null) ...[
+                    const SizedBox(height: Espacio.l),
+                    const AvisoCuenta(
+                        tono: TonoInsignia.error,
+                        icono: Icons.link_off,
+                        texto: 'El enlace venció o ya se usó. Ingresa con tu correo y te mandamos uno nuevo.'),
+                  ],
                   const SizedBox(height: Espacio.xl),
                   SegmentedButton<bool>(
                     segments: const [
@@ -101,6 +240,7 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
                     onSelectionChanged: (v) => setState(() {
                       _registro = v.first;
                       _error = null;
+                      _correoRegistrado = false;
                     }),
                   ),
                   const SizedBox(height: Espacio.xl),
@@ -150,6 +290,11 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
                       return null;
                     },
                   ),
+                  if (!_registro)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(onPressed: _irARecuperar, child: const Text('¿Olvidaste tu contraseña?')),
+                    ),
                   if (kIsWeb) ...[
                     const SizedBox(height: Espacio.s),
                     CheckboxListTile(
@@ -175,6 +320,15 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
                         ]),
                       ),
                     ),
+                    if (_correoRegistrado)
+                      Wrap(spacing: Espacio.s, children: [
+                        TextButton.icon(
+                            onPressed: () => _volverAlFormulario(),
+                            icon: const Icon(Icons.login),
+                            label: const Text('Ingresar con este correo')),
+                        TextButton.icon(
+                            onPressed: _irARecuperar, icon: const Icon(Icons.key), label: const Text('Recuperar contraseña')),
+                      ]),
                   ],
                   const SizedBox(height: Espacio.xl),
                   FilledButton(
@@ -190,5 +344,35 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         ),
       ),
     ]);
+  }
+}
+
+/// Aviso de una línea con ícono (verificado, enlace vencido...).
+class AvisoCuenta extends StatelessWidget {
+  const AvisoCuenta({super.key, required this.texto, required this.icono, this.tono = TonoInsignia.neutro});
+  final String texto;
+  final IconData icono;
+  final TonoInsignia tono;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fondo, frente) = switch (tono) {
+      TonoInsignia.exito => (ColoresCartec.exitoFondo, ColoresCartec.exito),
+      TonoInsignia.error => (ColoresCartec.errorFondo, ColoresCartec.error),
+      TonoInsignia.aviso => (ColoresCartec.avisoFondo, ColoresCartec.aviso),
+      _ => (ColoresCartec.cremaProfunda, ColoresCartec.azulMarino),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(Espacio.m),
+        decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          Icon(icono, color: frente),
+          const SizedBox(width: Espacio.s),
+          Expanded(child: Text(texto, style: TextStyle(color: frente, fontWeight: FontWeight.w600))),
+        ]),
+      ),
+    );
   }
 }

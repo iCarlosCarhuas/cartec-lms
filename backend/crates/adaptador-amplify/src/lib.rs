@@ -10,6 +10,7 @@
 //! total (service_role): si mañana hay un bug aquí, la base sigue
 //! protegiendo los datos (defensa en profundidad).
 
+mod acceso;
 mod auth;
 mod cliente;
 mod datos;
