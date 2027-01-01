@@ -54,6 +54,29 @@ compilar_web () {
   (cd app && flutter pub get >/dev/null && flutter build web --release --wasm --no-web-resources-cdn \
      --dart-define=API_URL="$api_url" --dart-define=INSTITUCION="$INSTITUCION")
   poner_csp "$api_url"
+  romper_cache
+}
+
+# El navegador guarda main.dart.wasm/js hasta un año: sin esto, tras un
+# despliegue la gente sigue viendo la versión vieja. Les ponemos ?v=<huella>
+# (cambia solo si cambia el código) en index.html y flutter_bootstrap.js.
+romper_cache () {
+  local web=app/build/web
+  local v
+  v=$(cat "$web/main.dart.wasm" "$web/main.dart.mjs" "$web/main.dart.js" 2>/dev/null | sha256sum | cut -c1-12)
+  python3 - "$web" "$v" <<'PY'
+import sys, pathlib
+web, v = pathlib.Path(sys.argv[1]), sys.argv[2]
+html = web / "index.html"
+t = html.read_text(encoding="utf-8")
+html.write_text(t.replace('src="flutter_bootstrap.js"', f'src="flutter_bootstrap.js?v={v}"'), encoding="utf-8")
+boot = web / "flutter_bootstrap.js"
+b = boot.read_text(encoding="utf-8")
+for nombre in ("main.dart.wasm", "main.dart.mjs", "main.dart.js"):
+    b = b.replace(f'"{nombre}"', f'"{nombre}?v={v}"')
+boot.write_text(b, encoding="utf-8")
+PY
+  grep -q "flutter_bootstrap.js?v=$v" "$web/index.html" || { echo "No pude versionar flutter_bootstrap.js"; exit 1; }
 }
 
 # Content-Security-Policy del sitio (OWASP A03/A05). Amplify Gen 3 no deja
