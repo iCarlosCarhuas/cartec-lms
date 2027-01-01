@@ -43,7 +43,7 @@ IAM → **Roles** → **Crear rol** → **Política de confianza personalizada**
 - Nombre: `cartec-github-deploy` → Crear.
 - Abre el rol → **Agregar permisos** → **Crear política insertada** → JSON → pega `iam/3-permisos-cartec-github-deploy.json` → nombre `desplegar-cartec-lms`.
 
-La confianza solo acepta `repo:iCarlosCarhuas/cartec-lms:ref:refs/heads/main`: otro repo, otra rama o un fork no pueden usar el rol.
+La confianza solo acepta la rama `main` de este repo: otro repo, otra rama o un fork no pueden usar el rol. GitHub manda la identidad (`sub`) con los números fijos de tu cuenta y del repo (`repo:iCarlosCarhuas@87269782/cartec-lms@1520129658:ref:refs/heads/main`), así que la política acepta esa forma y la clásica sin números. Los números no cambian si renombras la cuenta o el repo, y evitan que alguien que registre después el mismo nombre use el rol.
 
 ### 4. Crear el repo privado y dar acceso a Claude
 
