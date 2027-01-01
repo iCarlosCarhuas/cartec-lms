@@ -53,6 +53,8 @@ class MaterialCurso {
         tamanoBytes = (j['tamano_bytes'] as num).toInt(),
         estado = j['estado'] as String;
   bool get esVideo => categoria == 'video';
+  /// Se mira dentro del aula, con marca de agua (no se descarga).
+  bool get seVeEnElAula => esVideo || categoria == 'imagen' || tipoMime == 'application/pdf';
   bool get listo => estado == 'listo';
 }
 
@@ -94,8 +96,22 @@ class EnlaceMaterial {
   final String url;
   final int expiraEnSeg;
   final MaterialCurso material;
+  /// Nombre y correo de quien abre, para la marca de agua (lo da la base).
+  final String marcaAgua;
   EnlaceMaterial.fromJson(Map<String, dynamic> j)
       : url = j['url'] as String,
         expiraEnSeg = (j['expira_en_seg'] as num).toInt(),
-        material = MaterialCurso.fromJson(j['material'] as Map<String, dynamic>);
+        material = MaterialCurso.fromJson(j['material'] as Map<String, dynamic>),
+        marcaAgua = (j['marca_agua'] as String?) ?? '';
+}
+
+/// Cuántas veces abrió cada alumno los materiales de un curso.
+class AperturasAlumno {
+  final String nombre, ultima;
+  final int aperturas, materialesDistintos;
+  AperturasAlumno.fromJson(Map<String, dynamic> j)
+      : nombre = (j['nombre'] as String?)?.trim().isNotEmpty == true ? j['nombre'] as String : 'Sin nombre',
+        aperturas = (j['aperturas'] as num).toInt(),
+        materialesDistintos = (j['materiales_distintos'] as num).toInt(),
+        ultima = j['ultima'] as String;
 }

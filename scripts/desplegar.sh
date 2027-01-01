@@ -90,7 +90,7 @@ poner_csp () {
   local csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data: blob: https:; media-src 'self' blob: https://*.cloudfront.net; font-src 'self' data: https://fonts.gstatic.com; \
 connect-src 'self' $api_origen https://fonts.gstatic.com https://*.cloudfront.net https://*.amazonaws.com; \
-frame-src https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; \
+frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://*.cloudfront.net; worker-src 'self' blob:; \
 object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
   local meta="<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\">"
   local html=app/build/web/index.html

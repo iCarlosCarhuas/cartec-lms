@@ -23,6 +23,9 @@ pub struct EnlaceMaterial {
     pub url: String,
     pub expira_en_seg: u64,
     pub material: Material,
+    /// Nombre y correo de quien abre: la app lo dibuja encima del video o
+    /// documento. No impide una captura, pero la delata.
+    pub marca_agua: String,
 }
 
 impl Lms {
@@ -140,9 +143,22 @@ impl Lms {
         if m.estado != EstadoMaterial::Listo {
             return Err(ErrorDominio::Conflicto("el material todavía no está listo".into()));
         }
+        // Primero la base: registra la apertura, aplica el tope y da la
+        // marca de agua. Sin su sí no se firma ningún enlace.
+        let marca_agua = self.materiales.abrir(ctx, id).await?;
         let vida = vida_enlace_seg(m.categoria);
         let url = self.almacen.url_descarga(&m.clave, vida).await?;
-        Ok(EnlaceMaterial { url, expira_en_seg: vida, material: m })
+        Ok(EnlaceMaterial { url, expira_en_seg: vida, material: m, marca_agua })
+    }
+
+    pub async fn aperturas_de_curso(
+        &self,
+        ctx: &Contexto,
+        curso: CursoId,
+        dias: u32,
+    ) -> Resultado<Vec<dominio::materiales::AperturasAlumno>> {
+        ctx.requiere_sesion()?;
+        self.materiales.aperturas(ctx, curso, dias.clamp(1, 90)).await
     }
 
     pub async fn eliminar_material(&self, ctx: &Contexto, id: MaterialId) -> Resultado<()> {

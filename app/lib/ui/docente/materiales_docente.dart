@@ -54,6 +54,38 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
     }
   }
 
+  /// Quién abrió más materiales en los últimos 7 días. Alguien que abre
+  /// todo muchas veces puede estar descargándolo para repartirlo.
+  Future<void> _verAperturas() => showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Aperturas de materiales (7 días)'),
+          content: SizedBox(
+            width: 480,
+            child: VistaAsincrona<List<AperturasAlumno>>(
+              cargar: () => widget.dep.repo.aperturas(widget.cursoId),
+              esVacio: (l) => l.isEmpty,
+              vacio: const EstadoVacio(icono: Icons.visibility_off_outlined, titulo: 'Nadie abrió materiales esta semana'),
+              construir: (context, lista, _) => ListView(shrinkWrap: true, children: [
+                const Text('Cada apertura queda registrada y la marca de agua lleva el nombre de quien mira.',
+                    style: TextStyle(color: ColoresCartec.gris)),
+                const SizedBox(height: Espacio.m),
+                for (final a in lista)
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(a.nombre),
+                    subtitle: Text('${a.aperturas} aperturas de ${a.materialesDistintos} materiales · última ${fechaCorta(a.ultima)}'),
+                    trailing: a.aperturas >= 40
+                        ? const Insignia('Revisar', tono: TonoInsignia.aviso, icono: Icons.flag_outlined)
+                        : null,
+                  ),
+              ]),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cerrar'))],
+        ),
+      );
+
   String? _leccion(String? id) =>
       widget.modulos.expand((m) => m.lecciones).where((l) => l.id == id).map((l) => l.titulo).firstOrNull;
 
@@ -62,11 +94,18 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
         EncabezadoSeccion(
           titulo: 'Materiales',
           subtitulo: 'PDF, Word, Excel, PowerPoint, imágenes y videos MP4 (hasta 4 GB).',
-          accion: FilledButton.icon(
-            onPressed: _subir,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('Subir material'),
-          ),
+          accion: Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
+            OutlinedButton.icon(
+              onPressed: _verAperturas,
+              icon: const Icon(Icons.manage_search),
+              label: const Text('Quién abrió'),
+            ),
+            FilledButton.icon(
+              onPressed: _subir,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Subir material'),
+            ),
+          ]),
         ),
         const SizedBox(height: Espacio.l),
         VistaAsincrona<List<MaterialCurso>>(

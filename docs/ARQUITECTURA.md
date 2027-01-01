@@ -90,6 +90,27 @@ Lo que **no** se puede hacer con este hosting: Amplify Gen 3 no deja poner cabec
 - **Vistas para lo derivado** (`v_mi_avance`) y funciones que devuelven solo lo que la pantalla muestra.
 - **Lambda arm64 con 256 MB** y un tope de 10 ejecuciones a la vez: el costo no puede dispararse por tráfico.
 
+## 5b. Materiales de pago: qué se puede proteger y qué no
+
+**Lo honesto primero:** nada que se vea en una pantalla se puede proteger del todo. Una captura o una grabación del celular siempre funcionan. Por eso la estrategia es **hacer difícil la copia masiva y fácil saber quién filtró**, no prometer lo imposible.
+
+| Medida (gratis, hecha) | Qué frena |
+|---|---|
+| Archivos en S3 **privado**, sin enlaces públicos. Solo se ven por CloudFront con **enlace firmado que vence** (2 min un documento, 3 h un video). | Pasar un enlace por WhatsApp: deja de funcionar enseguida. |
+| El enlace se firma **solo después** de que la base diga que sí: inscrito con acceso vigente (o docente del curso). Al vencer el plan o revocar el acceso, no hay más enlaces. | Que alguien sin pagar, o con el plan vencido, siga entrando. |
+| **Registro de cada apertura** (`accesos_material`: quién, qué, cuándo) y reporte "Quién abrió" para el docente. | Descargas masivas sin que nadie lo note. |
+| **Tope de 60 aperturas por hora** por alumno (`DEMASIADAS_APERTURAS`). | Scripts que bajan todo el curso de golpe. |
+| **Marca de agua** con nombre, correo y fecha de quien mira, encima del video, PDF e imágenes. Un texto diagonal repetido y un sello que cambia de lugar cada 20 s. El texto lo da la base, no el navegador. | Es lo que **disuade**: toda copia lleva el nombre de quien la sacó. |
+| PDF, imágenes y videos se **ven dentro del aula**, sin botón de descarga (visor sin barra, clic derecho desactivado). Word, Excel y PowerPoint sí se descargan, porque mostrarlos exige un servicio de terceros. | El "clic y guardar" casual. Alguien con conocimientos igual puede sacar el archivo. |
+
+Con costo, para cuando valga la pena (no activado):
+
+- **Marca de agua "quemada" en el PDF** (que siga en el archivo si lo descargan): una Lambda que escribe el nombre en cada página al pedirlo. Sin costo extra de AWS en el volumen de una academia, pero es trabajo de desarrollo.
+- **Video con DRM** (Widevine/FairPlay, impide grabar en algunos navegadores): AWS Elemental MediaPackage o servicios como Vimeo OTT o Mux, desde unos 20 a 100 USD al mes.
+- **Límite de dispositivos o sesiones a la vez**: posible con las sesiones de Amplify Auth; es desarrollo, no costo.
+
+> **Regla que te llevas:** en contenido de pago, controla el acceso en el servidor, haz que los enlaces venzan, registra quién abre qué y pon el nombre del usuario sobre el contenido. La marca de agua disuade más que cualquier bloqueo.
+
 ## 6. Frontend Flutter
 
 - `lib/dominio`: modelos, `lib/datos`: cliente de la API detrás de una interfaz (`RepositorioLms`), `lib/estado`: sesión y perfil, `lib/ui`: pantallas por rol (`publico`, `alumno`, `docente`, `admin`, `dashboard`).

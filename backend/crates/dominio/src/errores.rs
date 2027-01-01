@@ -28,6 +28,7 @@ pub enum ReglaIncumplida {
     CorreoEnlazado,
     SinCuenta,
     AlmacenNoActivado,
+    DemasiadasAperturas,
 }
 
 impl ReglaIncumplida {
@@ -53,6 +54,7 @@ impl ReglaIncumplida {
             Self::CorreoEnlazado => "CORREO_ENLAZADO",
             Self::SinCuenta => "SIN_CUENTA",
             Self::AlmacenNoActivado => "ALMACEN_NO_ACTIVADO",
+            Self::DemasiadasAperturas => "DEMASIADAS_APERTURAS",
         }
     }
 
@@ -79,6 +81,7 @@ impl ReglaIncumplida {
             Self::PlanInvalido => "Ese plan no existe o está desactivado. Elige otro.",
             Self::CorreoEnlazado => "Esa persona ya creó su cuenta con este correo: no se puede cambiar.",
             Self::SinCuenta => "Ese correo todavía no tiene cuenta. Pide a la persona que la cree y vuelve a intentarlo.",
+            Self::DemasiadasAperturas => "Abriste muchos materiales en poco tiempo. Espera un rato y vuelve a intentarlo.",
             Self::AlmacenNoActivado => "La subida de archivos todavía no está activada en esta academia. Mientras tanto, puedes poner videos de YouTube o Vimeo en las lecciones.",
         }
     }
@@ -106,6 +109,7 @@ impl ReglaIncumplida {
             Self::CorreoEnlazado,
             Self::SinCuenta,
             Self::AlmacenNoActivado,
+            Self::DemasiadasAperturas,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

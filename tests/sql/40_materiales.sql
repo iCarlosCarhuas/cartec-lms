@@ -50,6 +50,35 @@ do $$ begin
   assert (select count(*) from public.materiales) = 0, 'otra academia no ve materiales de CARTEC';
 end $$;
 
+-- 3b. Abrir un material: queda registrado, trae la marca de agua y tiene tope
+reset role; set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
+do $$
+declare v_marca text;
+begin
+  select marca into v_marca from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_pdf'));
+  assert v_marca like '%alumno-a@prueba.pe%', 'la marca de agua lleva el correo de quien abre: ' || coalesce(v_marca, 'null');
+  assert (select count(*) from public.accesos_material) = 0, 'el alumno no lee el registro de accesos';
+end $$;
+select pruebas.espera_error($q$select * from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_video'))$q$, 'NO_EXISTE');
+select pruebas.espera_error($q$insert into public.accesos_material (tenant_id, curso_id, material_id, usuario_id) select tenant_id, curso_id, id, 'alumno-a' from public.materiales$q$, 'permission denied');
+reset role; set request.jwt.claims = '{"sub":"docente-otra"}'; set role authenticated;
+select pruebas.espera_error($q$select * from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_pdf'))$q$, 'NO_EXISTE');
+reset role; set request.jwt.claims = '{"sub":"ejemplo-docente-cartec"}'; set role authenticated;
+do $$ begin
+  assert (select count(*) from public.accesos_material) = 1, 'el docente ve el registro de su curso';
+  assert (select aperturas from public.aperturas_del_curso((select id from public.cursos where titulo like 'Cinemática%'), 7)
+           where usuario_id = 'alumno-a') = 1, 'el reporte cuenta las aperturas por alumno';
+end $$;
+-- Tope: 60 aperturas por hora y persona
+reset role;
+insert into public.accesos_material (tenant_id, curso_id, material_id, usuario_id)
+  select m.tenant_id, m.curso_id, m.id, 'alumno-a' from public.materiales m, generate_series(1, 59)
+   where m.id = (select valor::uuid from pruebas.memo where clave='material_pdf');
+set request.jwt.claims = '{"sub":"alumno-a"}'; set role authenticated;
+select pruebas.espera_error($q$select * from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_pdf'))$q$, 'DEMASIADAS_APERTURAS');
+reset role;
+delete from public.accesos_material;
+
 -- 4. Cuota de la institución ------------------------------------------------
 reset role;
 update public.tenants set cuota_almacenamiento_bytes = 2000000 where slug = 'cartec';

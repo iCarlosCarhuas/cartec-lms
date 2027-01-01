@@ -32,6 +32,7 @@ Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada un
 4. **Materiales**: guías, separatas o videos propios (PDF, Word, Excel, PowerPoint, imágenes, MP4). *Hoy está apagado hasta activar el almacenamiento; la app lo avisa.*
 5. **Publicar curso** cuando esté listo.
 6. **Notas**: avance, intentos y mejor nota de cada alumno. **Copiar como tabla** para pegar en Excel.
+7. **Materiales → Quién abrió**: cuántas veces abrió cada alumno los materiales en los últimos 7 días. Si alguien aparece con "Revisar", puede estar descargando todo para repartirlo.
 
 ## Alumno
 
@@ -40,7 +41,8 @@ Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada un
 3. **Mi aprendizaje**: tus cursos en curso y terminados. Cada lección tiene **Marcar como completada** y botones para avanzar.
 4. Las evaluaciones muestran tu nota al enviar. Al aprobar la final recibes un **certificado** con un código.
 5. Cualquiera puede comprobar un certificado en **Certificados** (`/verificar`) con ese código.
-6. Desde 7 días antes de que venza tu acceso verás un aviso. Al vencer ya no podrás entrar a los cursos, pero tus certificados siguen siendo válidos.
+6. Los videos, PDF e imágenes se ven dentro del aula y llevan tu nombre y correo encima: son de uso personal.
+7. Desde 7 días antes de que venza tu acceso verás un aviso. Al vencer ya no podrás entrar a los cursos, pero tus certificados siguen siendo válidos.
 
 ## Mensajes que pueden salir al ingresar
 

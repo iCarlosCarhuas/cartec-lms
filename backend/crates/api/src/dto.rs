@@ -718,12 +718,34 @@ pub struct EnlaceOut {
     pub url: String,
     pub expira_en_seg: u64,
     pub material: MaterialOut,
+    pub marca_agua: String,
 }
 
 impl From<EnlaceMaterial> for EnlaceOut {
     fn from(e: EnlaceMaterial) -> Self {
-        Self { url: e.url, expira_en_seg: e.expira_en_seg, material: e.material.into() }
+        Self { url: e.url, expira_en_seg: e.expira_en_seg, material: e.material.into(), marca_agua: e.marca_agua }
     }
+}
+
+#[derive(Serialize)]
+pub struct AperturasOut {
+    pub nombre: String,
+    pub aperturas: u64,
+    pub materiales_distintos: u64,
+    pub ultima: String,
+}
+
+impl From<dominio::materiales::AperturasAlumno> for AperturasOut {
+    fn from(a: dominio::materiales::AperturasAlumno) -> Self {
+        Self { nombre: a.nombre, aperturas: a.aperturas, materiales_distintos: a.materiales_distintos, ultima: a.ultima }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiasQuery {
+    #[serde(default)]
+    pub dias: Option<u32>,
 }
 
 #[derive(Serialize)]

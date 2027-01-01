@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -8,6 +10,8 @@ import '../../dominio/materiales.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
 import '../comunes/estados.dart';
+import '../comunes/marca_agua.dart';
+import '../comunes/visor_pdf.dart';
 import '../comunes/piezas.dart';
 import '../docente/materiales_docente.dart' show iconoMaterial;
 
@@ -21,7 +25,10 @@ class SeccionMaterialesAlumno extends StatelessWidget {
   final List<Modulo> modulos;
 
   Future<void> _abrir(BuildContext context, MaterialCurso m) async {
-    if (m.esVideo) {
+    // Video, PDF e imágenes se miran dentro del aula con marca de agua.
+    // Word, Excel y PowerPoint no se pueden mostrar sin un servicio de
+    // terceros, así que se descargan (el enlace vence en 2 minutos).
+    if (m.seVeEnElAula) {
       context.go('/materiales/${m.id}?curso=$cursoId');
       return;
     }
@@ -52,7 +59,7 @@ class SeccionMaterialesAlumno extends StatelessWidget {
                     leading: Icon(iconoMaterial(m.categoria), color: ColoresCartec.doradoTexto),
                     title: Text(m.titulo),
                     subtitle: Text('${leccion[m.leccionId] ?? 'General'} · ${formatoTamano(m.tamanoBytes)}'),
-                    trailing: Icon(m.esVideo ? Icons.play_arrow : Icons.open_in_new),
+                    trailing: Icon(m.esVideo ? Icons.play_arrow : (m.seVeEnElAula ? Icons.visibility_outlined : Icons.download)),
                     onTap: () => _abrir(context, m),
                   ),
               ]),
@@ -62,32 +69,66 @@ class SeccionMaterialesAlumno extends StatelessWidget {
       );
 }
 
-/// Reproductor de un video del curso (MP4 servido por CloudFront).
-class PantallaVideo extends StatelessWidget {
+/// Un material del curso dentro del aula: video, PDF o imagen, siempre con
+/// la marca de agua de quien lo mira. El enlace firmado vence en minutos y
+/// cada apertura queda registrada.
+class PantallaVideo extends StatefulWidget {
   const PantallaVideo({super.key, required this.dep, required this.materialId, required this.cursoId});
   final Dependencias dep;
   final String materialId, cursoId;
+  @override
+  State<PantallaVideo> createState() => _PantallaVideoState();
+}
+
+class _PantallaVideoState extends State<PantallaVideo> {
+  @override
+  void initState() {
+    super.initState();
+    // Quita "Guardar como..." del clic derecho. Estorba, no protege.
+    if (kIsWeb) BrowserContextMenu.disableContextMenu();
+  }
+
+  @override
+  void dispose() {
+    if (kIsWeb) BrowserContextMenu.enableContextMenu();
+    super.dispose();
+  }
+
+  Widget _contenido(EnlaceMaterial e) {
+    final m = e.material;
+    final Widget vista;
+    if (m.esVideo) {
+      return ReproductorVideo(url: e.url, marcaAgua: e.marcaAgua);
+    } else if (m.tipoMime == 'application/pdf') {
+      vista = VisorPdf(url: e.url, titulo: m.titulo);
+    } else if (m.categoria == 'imagen') {
+      vista = Image.network(e.url, webHtmlElementStrategy: WebHtmlElementStrategy.prefer, fit: BoxFit.contain);
+    } else {
+      return const EstadoVacio(icono: Icons.description_outlined, titulo: 'Este material se descarga desde el curso');
+    }
+    return Card(clipBehavior: Clip.antiAlias, child: MarcaDeAgua(texto: e.marcaAgua, child: vista));
+  }
 
   @override
   Widget build(BuildContext context) => VistaAsincrona<EnlaceMaterial>(
-        cargar: () => dep.repo.enlaceMaterial(materialId),
+        cargar: () => widget.dep.repo.enlaceMaterial(widget.materialId),
         construir: (context, e, _) => ListView(children: [
           Contenido(
             anchoMax: 1100,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextButton.icon(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => context.go(cursoId.isEmpty ? '/mi-aprendizaje' : '/cursos/$cursoId'),
+                onPressed: () => context.go(widget.cursoId.isEmpty ? '/mi-aprendizaje' : '/cursos/${widget.cursoId}'),
                 icon: const Icon(Icons.arrow_back, size: 18),
                 label: const Text('Volver al curso'),
               ),
               const SizedBox(height: Espacio.s),
               EncabezadoSeccion(nivel: 1, titulo: e.material.titulo),
+              const SizedBox(height: Espacio.s),
+              const Text('Material de uso personal. Lleva tu nombre y correo: no lo compartas.',
+                  style: TextStyle(color: ColoresCartec.gris)),
               const SizedBox(height: Espacio.l),
-              if (e.material.esVideo)
-                ReproductorVideo(url: e.url)
-              else
-                const EstadoVacio(icono: Icons.description_outlined, titulo: 'Este material no es un video'),
+              _contenido(e),
             ]),
           ),
         ]),
@@ -95,8 +136,9 @@ class PantallaVideo extends StatelessWidget {
 }
 
 class ReproductorVideo extends StatefulWidget {
-  const ReproductorVideo({super.key, required this.url});
+  const ReproductorVideo({super.key, required this.url, this.marcaAgua = ''});
   final String url;
+  final String marcaAgua;
   @override
   State<ReproductorVideo> createState() => _ReproductorVideoState();
 }
@@ -150,7 +192,7 @@ class _ReproductorVideoState extends State<ReproductorVideo> {
           aspectRatio: v.aspectRatio,
           child: GestureDetector(
             onTap: () => v.isPlaying ? _c.pause() : _c.play(),
-            child: VideoPlayer(_c),
+            child: MarcaDeAgua(texto: widget.marcaAgua, child: VideoPlayer(_c)),
           ),
         ),
         VideoProgressIndicator(

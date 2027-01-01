@@ -155,6 +155,10 @@ pub trait RepositorioMateriales: Send + Sync {
     async fn marcar_subido(&self, ctx: &Contexto, id: MaterialId, tamano_real: u64, tipo_real: &str) -> Resultado<EstadoMaterial>;
     /// Borra la fila y devuelve la clave del objeto para borrarlo de S3.
     async fn eliminar(&self, ctx: &Contexto, id: MaterialId) -> Resultado<ClaveObjeto>;
+    /// Registra que quien llama abre el material (con tope por hora) y
+    /// devuelve el texto de su marca de agua (nombre, correo, fecha).
+    async fn abrir(&self, ctx: &Contexto, id: MaterialId) -> Resultado<String>;
+    async fn aperturas(&self, ctx: &Contexto, curso: CursoId, dias: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>>;
 }
 
 /// Lo que S3 dice de un objeto ya subido.

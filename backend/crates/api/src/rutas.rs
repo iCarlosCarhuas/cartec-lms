@@ -94,6 +94,7 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/materiales/{material}/completar", post(completar_subida))
         .route("/v1/materiales/{material}/cancelar", post(cancelar_subida))
         .route("/v1/materiales/{material}/enlace", get(enlace_material))
+        .route("/v1/cursos/{curso}/aperturas", get(aperturas_de_curso))
         // Evaluaciones y certificados
         .route("/v1/evaluaciones/{evaluacion}", get(evaluacion))
         .route("/v1/evaluaciones/{evaluacion}/intentos", post(rendir))
@@ -494,6 +495,17 @@ async fn cancelar_subida(
 
 async fn enlace_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Path<String>) -> RespuestaApi<Json<EnlaceOut>> {
     Ok(Json(lms.enlace_material(&ctx, id(&material)?).await?.into()))
+}
+
+/// Para el docente o admin: quién abrió más materiales del curso.
+async fn aperturas_de_curso(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Query(q): Query<DiasQuery>,
+) -> RespuestaApi<Json<Vec<AperturasOut>>> {
+    let lista = lms.aperturas_de_curso(&ctx, id(&curso)?, q.dias.unwrap_or(7)).await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
 }
 
 async fn eliminar_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Path<String>) -> RespuestaApi<StatusCode> {

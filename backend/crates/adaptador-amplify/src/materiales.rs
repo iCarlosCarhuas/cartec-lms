@@ -120,6 +120,35 @@ impl RepositorioMateriales for ClienteAmplify {
         let f = filas.into_iter().next().ok_or(ErrorDominio::NoEncontrado("material"))?;
         ClaveObjeto::parse(&f.clave_s3)
     }
+
+    async fn abrir(&self, ctx: &Contexto, id: MaterialId) -> Resultado<String> {
+        #[derive(serde::Deserialize)]
+        struct Fila {
+            marca: Option<String>,
+        }
+        let filas: Vec<Fila> = self.rpc(ctx, "abrir_material", json!({ "p_material": id.0 })).await?;
+        Ok(filas.into_iter().next().and_then(|f| f.marca).unwrap_or_default())
+    }
+
+    async fn aperturas(&self, ctx: &Contexto, curso: CursoId, dias: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>> {
+        #[derive(serde::Deserialize)]
+        struct Fila {
+            nombre: Option<String>,
+            aperturas: i64,
+            materiales_distintos: i64,
+            ultima: String,
+        }
+        let filas: Vec<Fila> = self.rpc(ctx, "aperturas_del_curso", json!({ "p_curso": curso.0, "p_dias": dias })).await?;
+        Ok(filas
+            .into_iter()
+            .map(|f| dominio::materiales::AperturasAlumno {
+                nombre: f.nombre.unwrap_or_default(),
+                aperturas: f.aperturas.max(0) as u64,
+                materiales_distintos: f.materiales_distintos.max(0) as u64,
+                ultima: f.ultima,
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]

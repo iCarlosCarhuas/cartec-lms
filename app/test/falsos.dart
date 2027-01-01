@@ -166,6 +166,15 @@ class RepoFalso implements RepositorioLms {
     ];
   }
 
+  @override
+  Future<List<AperturasAlumno>> aperturas(String cursoId, {int dias = 7}) async {
+    llamadas.add('aperturas:$cursoId:$dias');
+    return [
+      AperturasAlumno.fromJson(
+          {'nombre': 'Beto Ríos', 'aperturas': 55, 'materiales_distintos': 2, 'ultima': '2027-01-01T12:00:00Z'}),
+    ];
+  }
+
   // ---- Subida: un plan configurable para probar el orquestador ----
   PlanSubida? plan;
   Map<int, String>? etagsCompletadas;

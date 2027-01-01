@@ -66,6 +66,7 @@ abstract class RepositorioLms {
   Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}});
   Future<void> cancelarSubida(String materialId, {String? uploadId});
   Future<EnlaceMaterial> enlaceMaterial(String materialId);
+  Future<List<AperturasAlumno>> aperturas(String cursoId, {int dias = 7});
   Future<void> eliminarMaterial(String materialId);
 }
 
@@ -354,6 +355,12 @@ class ApiLms implements RepositorioLms {
   @override
   Future<EnlaceMaterial> enlaceMaterial(String materialId) async =>
       EnlaceMaterial.fromJson(await _pedir('GET', '/v1/materiales/$materialId/enlace') as Map<String, dynamic>);
+
+  @override
+  Future<List<AperturasAlumno>> aperturas(String cursoId, {int dias = 7}) async =>
+      ((await _pedir('GET', '/v1/cursos/$cursoId/aperturas', q: {'dias': '$dias'})) as List)
+          .map((e) => AperturasAlumno.fromJson(e as Map<String, dynamic>))
+          .toList();
 
   @override
   Future<void> eliminarMaterial(String materialId) => _pedir('DELETE', '/v1/materiales/$materialId');

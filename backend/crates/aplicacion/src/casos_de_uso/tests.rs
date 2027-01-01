@@ -648,6 +648,14 @@ impl RepositorioMateriales for FalsosMateriales {
         self.reg.anotar("eliminar_fila");
         Ok(Self::clave())
     }
+    async fn abrir(&self, _: &Contexto, _: MaterialId) -> Resultado<String> {
+        self.reg.anotar("abrir");
+        Ok("Ana Pérez · ana@cartec.pe".into())
+    }
+    async fn aperturas(&self, _: &Contexto, _: CursoId, dias: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>> {
+        self.reg.anotar(format!("aperturas:{dias}"));
+        Ok(vec![])
+    }
 }
 
 struct FalsoAlmacen {
@@ -729,13 +737,16 @@ async fn video_grande_va_en_partes_y_se_comprueba_al_final() {
 
 #[tokio::test]
 async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
-    let (l, _, almacen) = lms_materiales();
+    let (l, reg, almacen) = lms_materiales();
     let tam = 10 * MIB;
     let (id, _) = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), None, "Clase corta", "c.mp4", "video/mp4", tam).await.unwrap();
     *almacen.tamano_real.lock().unwrap() = Some(tam);
     assert_eq!(l.completar_subida(&ctx(), id, None, vec![]).await, Ok(EstadoMaterial::Listo));
     let e = l.enlace_material(&ctx(), id).await.unwrap();
-    assert_eq!(e.expira_en_seg, 4 * 3600);
+    assert_eq!(e.expira_en_seg, 3 * 3600);
+    // La base registró la apertura y dio la marca de agua antes de firmar.
+    assert!(e.marca_agua.contains("ana@cartec.pe"));
+    assert!(reg.vistas().contains(&"abrir".to_string()), "registra la apertura");
     // Ya no está pendiente: no se puede "completar" otra vez.
     assert!(matches!(l.completar_subida(&ctx(), id, None, vec![]).await, Err(ErrorDominio::Conflicto(_))));
 }

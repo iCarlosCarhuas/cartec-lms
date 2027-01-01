@@ -212,6 +212,12 @@ impl RepositorioMateriales for Caido {
     async fn eliminar(&self, _: &Contexto, _: MaterialId) -> Resultado<ClaveObjeto> {
         caido()
     }
+    async fn abrir(&self, _: &Contexto, _: MaterialId) -> Resultado<String> {
+        caido()
+    }
+    async fn aperturas(&self, _: &Contexto, _: CursoId, _: u32) -> Resultado<Vec<dominio::materiales::AperturasAlumno>> {
+        caido()
+    }
 }
 #[async_trait]
 impl Notificador for Caido {

@@ -226,11 +226,25 @@ pub enum PlanSubida {
 
 /// Vida de un enlace de descarga: corta para documentos, larga para
 /// videos (el reproductor sigue pidiendo pedazos mientras se ve).
+/// Cuánto vive un enlace firmado. Corto a propósito: si alguien lo copia
+/// y lo reparte, deja de funcionar enseguida. Un documento se descarga al
+/// instante (2 min sobran); un video se va pidiendo por partes mientras se
+/// ve, así que necesita lo que dura una clase larga.
 pub fn vida_enlace_seg(c: Categoria) -> u64 {
     match c {
-        Categoria::Video => 4 * 3600,
-        _ => 10 * 60,
+        Categoria::Video => 3 * 3600,
+        _ => 2 * 60,
     }
+}
+
+/// Resumen de aperturas de un alumno en un curso (para detectar a quien
+/// descarga todo para repartirlo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AperturasAlumno {
+    pub nombre: String,
+    pub aperturas: u64,
+    pub materiales_distintos: u64,
+    pub ultima: String,
 }
 
 #[cfg(test)]
