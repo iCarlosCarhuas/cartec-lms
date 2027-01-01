@@ -95,6 +95,7 @@ async fn ingreso_toma_la_cookie_y_pide_el_jwt() {
         .and(body_partial_json(json!({"email": "ana@cartec.pe"})))
         .respond_with(
             ResponseTemplate::new(200)
+                .append_header("set-cookie", "amplifygen3.session_token=; Max-Age=0; Path=/")
                 .append_header("set-cookie", "amplifygen3.session_token=ses123.firma; Path=/; HttpOnly")
                 .set_body_json(json!({"user": {"id": "u1"}})),
         )
