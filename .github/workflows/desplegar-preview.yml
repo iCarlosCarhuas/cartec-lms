@@ -78,6 +78,8 @@ jobs:
     env:
       AWS_REGION: us-east-2
       SEMBRAR: ${{ inputs.sembrar && '1' || '0' }}
+      # Que cada despliegue revise la RLS de las tablas (baja la imagen local de la base).
+      AWS_AMPLIFY_LINT_PULL: "1"
       # Rol ya creado para la Lambda: así el rol de GitHub no puede crear roles.
       ROL_LAMBDA_ARN: arn:aws:iam::717827130960:role/cartec-lms-api-preview-lambda
     steps:

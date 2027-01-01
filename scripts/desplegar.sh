@@ -76,7 +76,12 @@ API_PREVIA="$(url_api_actual)"; API_PREVIA="${API_PREVIA%/}"
 [ -n "$API_PREVIA" ] && [ "$API_PREVIA" != None ] || API_PREVIA="https://api-pendiente.invalid"
 compilar_web "$API_PREVIA"
 SALIDA="$(aws amplifygen3 deploy "${DEPLOY_FLAGS[@]}" | tee /dev/stderr)"
-SITIO="$(printf '%s\n' "$SALIDA" | sed -n 's/^Visit:[[:space:]]*//p' | tail -1)"
+# La salida trae líneas "  Visit:  https://..." (con sangría). En el primer
+# despliegue solo existe la dirección de ese despliegue; después aparece la
+# del entorno (estable), que es la que preferimos para el CORS.
+VISITAS="$(printf '%s\n' "$SALIDA" | sed -n 's/^[[:space:]]*Visit:[[:space:]]*\(https:\/\/[^[:space:]]*\).*/\1/p')"
+SITIO="$(printf '%s\n' "$VISITAS" | grep -Ev '^https://[a-z0-9]{10}--' | tail -1 || true)"
+[ -n "$SITIO" ] || SITIO="$(printf '%s\n' "$VISITAS" | tail -1)"
 ORIGEN="${SITIO%/}"
 [ -n "$ORIGEN" ] || { echo "No encontré la línea 'Visit:' en la salida de deploy."; exit 1; }
 
