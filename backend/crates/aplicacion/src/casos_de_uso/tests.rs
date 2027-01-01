@@ -62,10 +62,13 @@ impl ProveedorIdentidad for Falso {
         }
         Ok(dominio::identidad::Registro::ConSesion(sesion_falsa()))
     }
-    async fn ingresar(&self, c: &Credenciales) -> Resultado<Sesion> {
+    async fn ingresar(&self, c: &Credenciales) -> Resultado<dominio::identidad::Ingreso> {
         self.reg.anotar("ingresar");
         if c.email.as_str().starts_with("ok") || c.email.as_str().starts_with("pendiente") {
-            return Ok(sesion_falsa());
+            return Ok(dominio::identidad::Ingreso::Listo(sesion_falsa()));
+        }
+        if c.email.as_str().starts_with("dosfa") {
+            return Ok(dominio::identidad::Ingreso::SegundoPaso(dominio::identidad::TokenDesafio::parse("tf=1").unwrap()));
         }
         // Contraseña correcta pero correo sin verificar.
         if c.contrasena.revelar() == "clave-correcta" {
@@ -84,6 +87,27 @@ impl ProveedorIdentidad for Falso {
     async fn restablecer(&self, _t: &TokenRestablecer, _n: &Contrasena) -> Resultado<()> {
         self.reg.anotar("restablecer");
         Ok(())
+    }
+    async fn segundo_paso(&self, _d: &dominio::identidad::TokenDesafio, c: &dominio::identidad::CodigoSegundoPaso) -> Resultado<Sesion> {
+        self.reg.anotar("segundo_paso");
+        if c.revelar() == "123456" {
+            Ok(sesion_falsa())
+        } else {
+            Err(ErrorDominio::Regla(ReglaIncumplida::CodigoIncorrecto))
+        }
+    }
+    async fn activar_doble_factor(&self, _s: &TokenSesion, _c: &Contrasena) -> Resultado<dominio::identidad::ActivacionDobleFactor> {
+        self.reg.anotar("activar_2fa");
+        Ok(dominio::identidad::ActivacionDobleFactor { uri_totp: "otpauth://totp/x?secret=ABC".into(), codigos_respaldo: vec![] })
+    }
+    async fn confirmar_doble_factor(&self, _s: &TokenSesion, _c: &dominio::identidad::CodigoSegundoPaso) -> Resultado<Option<Sesion>> {
+        Ok(Some(sesion_falsa()))
+    }
+    async fn uri_doble_factor(&self, _s: &TokenSesion, _c: &Contrasena) -> Resultado<String> {
+        Ok("otpauth://totp/x?secret=ABC".into())
+    }
+    async fn nuevos_codigos_respaldo(&self, _s: &TokenSesion, _c: &Contrasena) -> Resultado<Vec<String>> {
+        Ok(vec!["a".into()])
     }
     async fn renovar(&self, _s: &TokenSesion) -> Resultado<TokenAcceso> {
         Ok(token())
@@ -517,6 +541,7 @@ impl RepositorioGestion for FalsoGestion {
             nombre: Some("Ana".into()),
             roles: self.roles.clone(),
             acceso_vence: None,
+            doble_factor: Some(true),
         })
     }
     async fn cursos_gestionados(&self, _ctx: &Contexto, _t: TenantId) -> Resultado<Vec<CursoGestionado>> {
@@ -794,4 +819,21 @@ async fn perfil_del_alumno_exige_sesion_y_un_id_valido() {
     let p = lms.perfil_alumno(&ctx(), "00000000-0000-0000-0000-000000000000").await.unwrap();
     assert_eq!(p.codigo, "CAR-2027-0001");
     assert_eq!(reg.vistas().iter().filter(|v| *v == "perfil").count(), 1, "solo llega a la base con sesión e id válido");
+}
+
+#[tokio::test]
+async fn con_doble_factor_el_acceso_se_revisa_recien_en_el_segundo_paso() {
+    let (lms, reg) = lms(true, 1, false);
+    let i = lms.ingresar("dosfa@cartec.pe", "una-clave-larga", Some("cartec"), None).await.unwrap();
+    assert!(matches!(i, dominio::identidad::Ingreso::SegundoPaso(_)));
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("activar")), "sin sesión todavía no se activa el acceso");
+    assert_eq!(
+        lms.segundo_paso("tf=1", "000000", Some("cartec"), None).await.unwrap_err(),
+        ErrorDominio::Regla(ReglaIncumplida::CodigoIncorrecto)
+    );
+    lms.segundo_paso("tf=1", "123 456", Some("cartec"), None).await.unwrap();
+    assert!(
+        matches!(lms.activar_doble_factor("s=1", "corta").await.unwrap_err(), ErrorDominio::CredencialesInvalidas),
+        "una contraseña que no cumple ni llega a Auth"
+    );
 }

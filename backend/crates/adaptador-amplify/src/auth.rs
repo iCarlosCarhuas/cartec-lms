@@ -23,7 +23,10 @@ use serde_json::json;
 
 use aplicacion::puertos::ProveedorIdentidad;
 use aplicacion::Contexto;
-use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, Sesion, TokenAcceso, TokenRestablecer, TokenSesion};
+use dominio::identidad::{
+    ActivacionDobleFactor, CodigoSegundoPaso, Contrasena, Credenciales, Email, Ingreso, NombrePersona, Registro, Sesion, TokenAcceso,
+    TokenDesafio, TokenRestablecer, TokenSesion,
+};
 use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
 use crate::cliente::ClienteAmplify;
@@ -51,6 +54,50 @@ struct UsuarioAuth {
 struct RespuestaIngreso {
     #[serde(default)]
     user: Option<UsuarioAuth>,
+    /// Cuenta con doble factor: falta el código (Auth no abre sesión).
+    #[serde(default, rename = "twoFactorRedirect")]
+    segundo_paso: bool,
+}
+
+#[derive(Deserialize)]
+struct RespuestaActivar {
+    #[serde(rename = "totpURI")]
+    uri: String,
+    #[serde(rename = "backupCodes")]
+    respaldo: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct RespuestaRespaldo {
+    #[serde(rename = "backupCodes")]
+    respaldo: Vec<String>,
+}
+
+/// La cookie del paso intermedio del doble factor ("...two_factor").
+pub(crate) fn extraer_desafio<'a>(set_cookies: impl Iterator<Item = &'a str>) -> Option<String> {
+    set_cookies
+        .filter_map(|c| c.split(';').next())
+        .map(str::trim)
+        .find(|par| {
+            par.split_once('=').is_some_and(|(nombre, valor)| nombre.ends_with("two_factor") && !valor.trim().trim_matches('"').is_empty())
+        })
+        .map(str::to_owned)
+}
+
+/// Errores de Auth en el segundo paso, con sentido para la persona.
+fn error_segundo_paso(estado: StatusCode, codigo: &str, donde: &str) -> ErrorDominio {
+    match (estado, codigo) {
+        (_, "INVALID_CODE" | "INVALID_BACKUP_CODE" | "INVALID_TWO_FACTOR_AUTHENTICATION") => {
+            ErrorDominio::Regla(ReglaIncumplida::CodigoIncorrecto)
+        }
+        (_, "INVALID_TWO_FACTOR_COOKIE" | "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" | "OTP_HAS_EXPIRED") => {
+            ErrorDominio::Regla(ReglaIncumplida::SegundoPasoVencido)
+        }
+        (_, "INVALID_PASSWORD") => ErrorDominio::CredencialesInvalidas,
+        (StatusCode::TOO_MANY_REQUESTS, _) | (_, "ACCOUNT_TEMPORARILY_LOCKED") => ErrorDominio::DemasiadosIntentos,
+        (StatusCode::UNAUTHORIZED, _) => ErrorDominio::SinSesion,
+        _ => ErrorDominio::NoDisponible(format!("{donde} respondió {estado} {codigo}")),
+    }
 }
 
 /// El `code` que devuelve Auth en un error ({"code":"EMAIL_NOT_VERIFIED",...}).
@@ -131,7 +178,7 @@ impl ClienteAmplify {
 
     /// Nunca manda correos: si falta verificar, solo lo dice. El reenvío
     /// lo decide el caso de uso (y solo para correos de la academia).
-    async fn iniciar(&self, credenciales: &Credenciales) -> Resultado<Sesion> {
+    async fn iniciar(&self, credenciales: &Credenciales) -> Resultado<Ingreso> {
         let resp = self
             .auth(Method::POST, "sign-in/email")
             .json(&json!({ "email": credenciales.email.as_str(), "password": credenciales.contrasena.revelar() }))
@@ -153,15 +200,39 @@ impl ClienteAmplify {
                 _ => ErrorDominio::NoDisponible(format!("sign-in respondió {estado} {codigo}")),
             });
         }
-        let nombre = serde_json::from_str::<RespuestaIngreso>(&cuerpo)
-            .unwrap_or_default()
-            .user
-            .and_then(|u| u.name)
-            .and_then(|n| NombrePersona::parse(&n).ok());
-        self.sesion_desde(&cookies, nombre).await?.ok_or_else(|| {
+        let respuesta = serde_json::from_str::<RespuestaIngreso>(&cuerpo).unwrap_or_default();
+        if respuesta.segundo_paso {
+            let par = extraer_desafio(cookies.iter().map(String::as_str))
+                .ok_or_else(|| ErrorDominio::NoDisponible("sign-in pidió doble factor sin cookie del paso".into()))?;
+            let desafio = TokenDesafio::parse(&par)
+                .map_err(|_| ErrorDominio::NoDisponible("cookie del doble factor con formato inesperado".into()))?;
+            return Ok(Ingreso::SegundoPaso(desafio));
+        }
+        let nombre = respuesta.user.and_then(|u| u.name).and_then(|n| NombrePersona::parse(&n).ok());
+        self.sesion_desde(&cookies, nombre).await?.map(Ingreso::Listo).ok_or_else(|| {
             let nombres: Vec<&str> = cookies.iter().filter_map(|c| c.split('=').next()).collect();
             ErrorDominio::NoDisponible(format!("sign-in sin cookie de sesión con valor (cookies: {nombres:?})"))
         })
+    }
+
+    /// POST a Auth con una cookie (sesión o paso del doble factor).
+    async fn con_cookie(&self, ruta: &str, cookie: &str, cuerpo: serde_json::Value) -> Resultado<(Vec<String>, String)> {
+        let resp = self
+            .auth(Method::POST, ruta)
+            .header(header::COOKIE, cookie)
+            .json(&cuerpo)
+            .send()
+            .await
+            .map_err(|e| ErrorDominio::NoDisponible(format!("auth: {e}")))?;
+        let estado = resp.status();
+        let cookies = cookies_de(&resp);
+        let texto = resp.text().await.unwrap_or_default();
+        if !estado.is_success() {
+            let codigo = codigo_auth(&texto);
+            tracing::warn!(ruta, estado = estado.as_u16(), codigo = %codigo, "Auth rechazó el doble factor");
+            return Err(error_segundo_paso(estado, &codigo, ruta));
+        }
+        Ok((cookies, texto))
     }
 }
 
@@ -206,17 +277,69 @@ impl ProveedorIdentidad for ClienteAmplify {
         // Sin cookie: o pide verificar el correo (ya mandó el enlace), o no
         // abre sesión al registrarse. Probamos ingresar (no manda correos).
         match self.iniciar(credenciales).await {
-            Ok(mut sesion) => {
+            Ok(Ingreso::Listo(mut sesion)) => {
                 sesion.nombre.get_or_insert_with(|| nombre.clone());
                 Ok(Registro::ConSesion(sesion))
             }
+            // Una cuenta nueva no tiene doble factor: si lo pide, ya existía.
+            Ok(Ingreso::SegundoPaso(_)) => Err(ErrorDominio::Regla(ReglaIncumplida::CorreoYaRegistrado)),
             Err(ErrorDominio::Regla(ReglaIncumplida::CorreoSinVerificar)) => Ok(Registro::VerificarCorreo),
             Err(e) => Err(e),
         }
     }
 
-    async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<Sesion> {
+    async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<Ingreso> {
         self.iniciar(credenciales).await
+    }
+
+    async fn segundo_paso(&self, desafio: &TokenDesafio, codigo: &CodigoSegundoPaso) -> Resultado<Sesion> {
+        // trustDevice no: cada ingreso pide el código (la app no guarda
+        // la cookie de "dispositivo de confianza").
+        let ruta = if codigo.es_de_app() { "two-factor/verify-totp" } else { "two-factor/verify-backup-code" };
+        let (cookies, texto) = self.con_cookie(ruta, desafio.revelar(), json!({ "code": codigo.revelar() })).await?;
+        let nombre = serde_json::from_str::<RespuestaIngreso>(&texto)
+            .unwrap_or_default()
+            .user
+            .and_then(|u| u.name)
+            .and_then(|n| NombrePersona::parse(&n).ok());
+        self.sesion_desde(&cookies, nombre)
+            .await?
+            .ok_or_else(|| ErrorDominio::NoDisponible("el segundo paso no devolvió cookie de sesión".into()))
+    }
+
+    async fn activar_doble_factor(&self, sesion: &TokenSesion, contrasena: &Contrasena) -> Resultado<ActivacionDobleFactor> {
+        let (_, texto) = self.con_cookie("two-factor/enable", sesion.revelar(), json!({ "password": contrasena.revelar() })).await?;
+        let r: RespuestaActivar =
+            serde_json::from_str(&texto).map_err(|e| ErrorDominio::NoDisponible(format!("two-factor/enable: {e}")))?;
+        Ok(ActivacionDobleFactor { uri_totp: r.uri, codigos_respaldo: r.respaldo })
+    }
+
+    async fn confirmar_doble_factor(&self, sesion: &TokenSesion, codigo: &CodigoSegundoPaso) -> Resultado<Option<Sesion>> {
+        if !codigo.es_de_app() {
+            return Err(ErrorDominio::validacion("escribe el código de 6 dígitos que muestra tu app"));
+        }
+        let (cookies, _) = self.con_cookie("two-factor/verify-totp", sesion.revelar(), json!({ "code": codigo.revelar() })).await?;
+        // Al activarlo, Auth cambia la sesión por una nueva: la devolvemos.
+        self.sesion_desde(&cookies, None).await
+    }
+
+    async fn uri_doble_factor(&self, sesion: &TokenSesion, contrasena: &Contrasena) -> Resultado<String> {
+        #[derive(Deserialize)]
+        struct R {
+            #[serde(rename = "totpURI")]
+            uri: String,
+        }
+        let (_, texto) = self.con_cookie("two-factor/get-totp-uri", sesion.revelar(), json!({ "password": contrasena.revelar() })).await?;
+        let r: R = serde_json::from_str(&texto).map_err(|e| ErrorDominio::NoDisponible(format!("get-totp-uri: {e}")))?;
+        Ok(r.uri)
+    }
+
+    async fn nuevos_codigos_respaldo(&self, sesion: &TokenSesion, contrasena: &Contrasena) -> Resultado<Vec<String>> {
+        let (_, texto) =
+            self.con_cookie("two-factor/generate-backup-codes", sesion.revelar(), json!({ "password": contrasena.revelar() })).await?;
+        let r: RespuestaRespaldo =
+            serde_json::from_str(&texto).map_err(|e| ErrorDominio::NoDisponible(format!("generate-backup-codes: {e}")))?;
+        Ok(r.respaldo)
     }
 
     async fn reenviar_verificacion(&self, email: &Email) -> Resultado<()> {
@@ -301,6 +424,16 @@ impl ProveedorIdentidad for ClienteAmplify {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encuentra_la_cookie_del_doble_factor() {
+        let cs = [
+            "__Host-amplifygen3.session_token=; Max-Age=0; Path=/",
+            "__Host-amplifygen3.two_factor=firmado.abc%3D; Max-Age=600; Path=/; HttpOnly; Secure",
+        ];
+        assert_eq!(extraer_desafio(cs.into_iter()).as_deref(), Some("__Host-amplifygen3.two_factor=firmado.abc%3D"));
+        assert_eq!(extraer_desafio(["__Host-amplifygen3.two_factor=; Max-Age=0"].into_iter()), None);
+    }
 
     #[test]
     fn encuentra_la_cookie_de_sesion() {

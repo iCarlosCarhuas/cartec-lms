@@ -34,7 +34,22 @@ impl ProveedorIdentidad for Caido {
     async fn registrar(&self, _: &Credenciales, _: &NombrePersona) -> Resultado<Registro> {
         caido()
     }
-    async fn ingresar(&self, _: &Credenciales) -> Resultado<Sesion> {
+    async fn ingresar(&self, _: &Credenciales) -> Resultado<dominio::identidad::Ingreso> {
+        caido()
+    }
+    async fn segundo_paso(&self, _: &dominio::identidad::TokenDesafio, _: &dominio::identidad::CodigoSegundoPaso) -> Resultado<Sesion> {
+        caido()
+    }
+    async fn activar_doble_factor(&self, _: &TokenSesion, _: &Contrasena) -> Resultado<dominio::identidad::ActivacionDobleFactor> {
+        caido()
+    }
+    async fn confirmar_doble_factor(&self, _: &TokenSesion, _: &dominio::identidad::CodigoSegundoPaso) -> Resultado<Option<Sesion>> {
+        caido()
+    }
+    async fn uri_doble_factor(&self, _: &TokenSesion, _: &Contrasena) -> Resultado<String> {
+        caido()
+    }
+    async fn nuevos_codigos_respaldo(&self, _: &TokenSesion, _: &Contrasena) -> Resultado<Vec<String>> {
         caido()
     }
     async fn reenviar_verificacion(&self, _: &Email) -> Resultado<()> {

@@ -194,6 +194,9 @@ class MiContexto {
 
   /// Último día con acceso como alumno ("AAAA-MM-DD"), o null.
   final String? accesoVence;
+
+  /// ¿Tiene activo el doble factor? null: el servidor no lo sabe.
+  final bool? dobleFactor;
   const MiContexto({
     required this.institucion,
     this.nombre,
@@ -201,14 +204,19 @@ class MiContexto {
     this.puedeEnsenar = false,
     this.esAdmin = false,
     this.accesoVence,
+    this.dobleFactor,
   });
+
+  /// Admin sin doble factor: la base no le deja administrar todavía.
+  bool get faltaDobleFactor => esAdmin && dobleFactor == false;
   MiContexto.fromJson(Map<String, dynamic> j)
       : institucion = j['institucion'] as String,
         nombre = j['nombre'] as String?,
         roles = (j['roles'] as List).cast<String>(),
         puedeEnsenar = j['puede_ensenar'] as bool,
         esAdmin = j['es_admin'] as bool,
-        accesoVence = j['acceso_vence'] as String?;
+        accesoVence = j['acceso_vence'] as String?,
+        dobleFactor = j['doble_factor'] as bool?;
 
   /// Días que le quedan (0 = vence hoy). null si no tiene fecha o es docente/admin.
   int? diasParaVencer(DateTime hoy) {
@@ -464,4 +472,15 @@ class PerfilAlumno {
               certificado: c['certificado'] as String?,
             ),
         ];
+}
+
+/// Se muestra una sola vez al activar el doble factor.
+class ActivacionDobleFactor {
+  final String uri;
+  final String? clave;
+  final List<String> codigosRespaldo;
+  ActivacionDobleFactor.fromJson(Map<String, dynamic> j)
+      : uri = j['uri'] as String,
+        clave = j['clave'] as String?,
+        codigosRespaldo = (j['codigos_respaldo'] as List).cast<String>();
 }

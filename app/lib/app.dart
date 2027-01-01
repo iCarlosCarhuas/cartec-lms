@@ -10,6 +10,7 @@ import 'ui/alumno/evaluacion.dart';
 import 'ui/alumno/leccion.dart';
 import 'ui/alumno/materiales_alumno.dart';
 import 'ui/alumno/mi_aprendizaje.dart';
+import 'ui/cuenta/seguridad.dart';
 import 'ui/docente/constructor_evaluacion.dart';
 import 'ui/docente/editor_curso.dart';
 import 'ui/docente/notas_curso.dart';
@@ -52,7 +53,7 @@ class _AulaCartecState extends State<AulaCartec> {
 }
 
 GoRouter crearRutas(Dependencias d) {
-  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard'];
+  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard', '/seguridad'];
 
   return GoRouter(
     // Al entrar, salir o cambiar de rol se reevalúan las redirecciones.
@@ -72,6 +73,11 @@ GoRouter crearRutas(Dependencias d) {
       if (!d.perfil.cargando && d.perfil.contexto != null) {
         if (ruta.startsWith('/ensenar') && !d.perfil.puedeEnsenar) return '/';
         if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard')) && !d.perfil.esAdmin) return '/';
+        // Admin sin doble factor: primero lo activa (la base tampoco le
+        // deja administrar sin él).
+        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard')) && d.perfil.faltaDobleFactor) {
+          return '/seguridad?volver=${Uri.encodeComponent(ruta)}';
+        }
       }
       return null;
     },
@@ -131,6 +137,7 @@ GoRouter crearRutas(Dependencias d) {
             ),
           ),
           GoRoute(path: '/institucion', builder: (_, _) => PantallaPanelAdmin(dep: d)),
+          GoRoute(path: '/seguridad', builder: (_, s) => PantallaSeguridad(dep: d, volver: s.uri.queryParameters['volver'])),
           GoRoute(
             path: '/ingresar',
             builder: (_, s) => PantallaIngreso(

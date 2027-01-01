@@ -55,6 +55,11 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/auth/contrasena/olvide", post(olvide_contrasena))
         .route("/v1/auth/contrasena/restablecer", post(restablecer_contrasena))
         .route("/v1/auth/salir", post(salir))
+        .route("/v1/auth/doble-factor", post(segundo_paso))
+        .route("/v1/auth/doble-factor/activar", post(activar_doble_factor))
+        .route("/v1/auth/doble-factor/confirmar", post(confirmar_doble_factor))
+        .route("/v1/auth/doble-factor/respaldo", post(nuevos_codigos_respaldo))
+        .route("/v1/auth/doble-factor/qr", post(uri_doble_factor))
         // Institución
         .route("/v1/instituciones/{slug}/estadisticas", get(estadisticas))
         .route("/v1/instituciones/{slug}/cursos", get(catalogo).post(crear_curso))
@@ -162,9 +167,31 @@ async fn registro(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<Regist
     })
 }
 
-async fn ingreso(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<IngresoIn>) -> RespuestaApi<Json<SesionOut>> {
+async fn ingreso(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<IngresoIn>) -> RespuestaApi<Json<serde_json::Value>> {
     let ip = ip_cliente(&cabeceras);
-    Ok(Json(lms.ingresar(&b.email, &b.contrasena, b.institucion.as_deref(), ip.as_deref()).await?.into()))
+    Ok(Json(ingreso_out(lms.ingresar(&b.email, &b.contrasena, b.institucion.as_deref(), ip.as_deref()).await?)))
+}
+
+async fn segundo_paso(State(lms): Estado, cabeceras: HeaderMap, Json(b): Json<SegundoPasoIn>) -> RespuestaApi<Json<SesionOut>> {
+    let ip = ip_cliente(&cabeceras);
+    Ok(Json(lms.segundo_paso(&b.desafio, &b.codigo, b.institucion.as_deref(), ip.as_deref()).await?.into()))
+}
+
+async fn activar_doble_factor(State(lms): Estado, Json(b): Json<DobleFactorContrasenaIn>) -> RespuestaApi<Json<ActivacionOut>> {
+    Ok(Json(lms.activar_doble_factor(&b.sesion, &b.contrasena).await?.into()))
+}
+
+async fn confirmar_doble_factor(State(lms): Estado, Json(b): Json<DobleFactorCodigoIn>) -> RespuestaApi<Json<serde_json::Value>> {
+    let nueva = lms.confirmar_doble_factor(&b.sesion, &b.codigo).await?;
+    Ok(Json(serde_json::json!({ "activo": true, "sesion": nueva.map(SesionOut::from) })))
+}
+
+async fn uri_doble_factor(State(lms): Estado, Json(b): Json<DobleFactorContrasenaIn>) -> RespuestaApi<Json<ActivacionOut>> {
+    Ok(Json(lms.uri_doble_factor(&b.sesion, &b.contrasena).await?.into()))
+}
+
+async fn nuevos_codigos_respaldo(State(lms): Estado, Json(b): Json<DobleFactorContrasenaIn>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(serde_json::json!({ "codigos_respaldo": lms.nuevos_codigos_respaldo(&b.sesion, &b.contrasena).await? })))
 }
 
 /// Los pedidos de correo responden IGUAL exista o no la cuenta

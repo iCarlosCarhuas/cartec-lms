@@ -16,6 +16,9 @@
     //  * requireEmailVerification: nadie entra sin abrir el enlace del correo.
     //  * sendOnSignIn false: cuando alguien sin verificar intenta entrar, la
     //    API pide un enlace nuevo que vuelve a /ingresar?verificado=1.
+    //  * twoFactor: doble factor con app autenticadora (TOTP) y 10 códigos
+    //    de respaldo. Gratis (no usa SMS ni correos). Obligatorio para el
+    //    rol admin: lo exige la base (migración 14), no la pantalla.
     //  * Los correos salen del remitente compartido de Amplify, con el nombre
     //    "CARTEC Aula Virtual" (unos 100 al día por cuenta y región). Con un
     //    dominio propio se agrega platform.customEmail.smtp (ver docs).
@@ -24,6 +27,7 @@
       "appName": "CARTEC Aula Virtual",
       "emailAndPassword": { "enabled": true, "minPasswordLength": 10, "requireEmailVerification": true },
       "emailVerification": { "sendOnSignUp": true, "sendOnSignIn": false, "expiresIn": 86400 },
+      "plugins": { "twoFactor": { "enabled": true } },
       "trustedOrigins": ["http://localhost:8081"]
     }
   },
@@ -34,6 +38,7 @@
           "appName": "CARTEC Aula Virtual",
           "emailAndPassword": { "enabled": true, "minPasswordLength": 10, "requireEmailVerification": true },
           "emailVerification": { "sendOnSignUp": true, "sendOnSignIn": false, "expiresIn": 86400 },
+          "plugins": { "twoFactor": { "enabled": true } },
           // Los enlaces del correo vuelven a este sitio (Amplify ya confía
           // en él; lo dejamos escrito para que no dependa de eso).
           "trustedOrigins": ["https://preview-amky--cartec-lms.amplify.app"]
@@ -45,7 +50,8 @@
         "auth": {
           "appName": "CARTEC Aula Virtual",
           "emailAndPassword": { "enabled": true, "minPasswordLength": 10, "requireEmailVerification": true },
-          "emailVerification": { "sendOnSignUp": true, "sendOnSignIn": false, "expiresIn": 86400 }
+          "emailVerification": { "sendOnSignUp": true, "sendOnSignIn": false, "expiresIn": 86400 },
+          "plugins": { "twoFactor": { "enabled": true } }
         }
       }
     }

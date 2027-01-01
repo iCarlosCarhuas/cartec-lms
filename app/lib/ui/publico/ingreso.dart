@@ -33,7 +33,7 @@ class PantallaIngreso extends StatefulWidget {
   State<PantallaIngreso> createState() => _PantallaIngresoState();
 }
 
-enum _Vista { formulario, revisaCorreo, sinAcceso }
+enum _Vista { formulario, revisaCorreo, sinAcceso, segundoPaso }
 
 class _PantallaIngresoState extends State<PantallaIngreso> {
   final _form = GlobalKey<FormState>();
@@ -55,12 +55,17 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   String? _avisoReenvio;
   String? _claveReenvio;
 
+  // Doble factor: la contraseña ya fue correcta; falta el código.
+  final _codigo = TextEditingController();
+  String? _desafio;
+
   @override
   void dispose() {
     _reloj?.cancel();
     _nombre.dispose();
     _email.dispose();
     _clave.dispose();
+    _codigo.dispose();
     super.dispose();
   }
 
@@ -128,7 +133,17 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
           return;
         }
       } else {
-        await s.ingresar(_email.text, _clave.text, recordar: _recordar);
+        final desafio = await s.ingresar(_email.text, _clave.text, recordar: _recordar);
+        if (desafio != null) {
+          TextInput.finishAutofillContext();
+          _codigo.clear();
+          setState(() {
+            _desafio = desafio;
+            _vista = _Vista.segundoPaso;
+            _error = null;
+          });
+          return;
+        }
       }
       TextInput.finishAutofillContext();
       if (mounted) context.go(_destino);
@@ -155,6 +170,75 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
       if (mounted) setState(() => _enviando = false);
     }
   }
+
+  Future<void> _enviarCodigo() async {
+    final codigo = _codigo.text.replaceAll(RegExp(r'\s'), '');
+    if (codigo.length < 6) {
+      setState(() => _error = 'Escribe los 6 dígitos que muestra tu app, o un código de respaldo.');
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _error = null;
+    });
+    try {
+      await widget.dep.sesion.segundoPaso(_desafio!, codigo, recordar: _recordar);
+      if (mounted) context.go(_destino);
+    } on ErrorLms catch (e) {
+      switch (e.codigo) {
+        case 'SEGUNDO_PASO_VENCIDO':
+          _volverAlFormulario();
+          setState(() => _error = e.mensaje);
+        case 'ACCESO_NO_AUTORIZADO' || 'ACCESO_REVOCADO' || 'SUSCRIPCION_VENCIDA':
+          _mostrar(_Vista.sinAcceso, e.mensaje);
+        default:
+          setState(() => _error = e.mensaje);
+      }
+    } catch (_) {
+      setState(() => _error = 'No pudimos conectar con el aula. Revisa tu conexión e intenta de nuevo.');
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  /// Segundo paso: el código de la app autenticadora o uno de respaldo.
+  Widget _vistaSegundoPaso(TextTheme t) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Center(child: LogoCartec(alto: 56)),
+        const SizedBox(height: Espacio.l),
+        const Icon(Icons.phonelink_lock_outlined, size: 48, color: ColoresCartec.azulMarino),
+        const SizedBox(height: Espacio.m),
+        Semantics(header: true, child: Text('Código de tu app', textAlign: TextAlign.center, style: t.headlineSmall)),
+        const SizedBox(height: Espacio.s),
+        const Text('Abre tu app autenticadora (Google Authenticator, Microsoft Authenticator…) y escribe el código de '
+            '"CARTEC Aula Virtual". Si no tienes el celular, usa uno de tus códigos de respaldo.',
+            textAlign: TextAlign.center, style: TextStyle(color: ColoresCartec.gris)),
+        const SizedBox(height: Espacio.l),
+        TextField(
+          controller: _codigo,
+          autofocus: true,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 22, letterSpacing: 4, fontWeight: FontWeight.w700),
+          decoration: const InputDecoration(labelText: 'Código', hintText: '123456'),
+          onSubmitted: (_) => _enviando ? null : _enviarCodigo(),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: Espacio.m),
+          Semantics(liveRegion: true, child: AvisoCuenta(tono: TonoInsignia.error, icono: Icons.error_outline, texto: _error!)),
+        ],
+        const SizedBox(height: Espacio.l),
+        FilledButton(
+          onPressed: _enviando ? null : _enviarCodigo,
+          child: _enviando
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Entrar'),
+        ),
+        const SizedBox(height: Espacio.s),
+        TextButton(onPressed: () => _volverAlFormulario(), child: const Text('Volver')),
+        const SizedBox(height: Espacio.s),
+        const Text('¿Perdiste el celular y tus códigos de respaldo? Pide a otro admin de la academia que te ayude a recuperar la cuenta.',
+            textAlign: TextAlign.center, style: TextStyle(color: ColoresCartec.gris, fontSize: 13)),
+      ]);
 
   void _irARecuperar() => context.go(Uri(path: '/recuperar', queryParameters: {
         if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
@@ -210,7 +294,9 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
         child: Card(
           child: Padding(
             padding: const EdgeInsets.all(Espacio.xxl),
-            child: _vista != _Vista.formulario
+            child: _vista == _Vista.segundoPaso
+                ? _vistaSegundoPaso(t)
+                : _vista != _Vista.formulario
                 ? _vistaEstado(t)
                 : Form(
               key: _form,

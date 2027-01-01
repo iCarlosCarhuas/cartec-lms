@@ -43,3 +43,45 @@ do $$ begin
 end $$;
 
 \echo 'Pruebas de admins protegidos pasaron'
+
+-- Doble factor: sin él, el rol admin no cuenta en la base.
+reset role; update auth."user" set "twoFactorEnabled" = false where id = 'admin-cartec';
+set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+select pruebas.espera_error($q$select * from public.miembros_institucion((select id from public.tenants where slug='cartec'))$q$, 'NO_AUTORIZADO');
+do $$ begin
+  assert (select doble_factor from public.mi_contexto('cartec')) = false, 'la app sabe que falta';
+  assert (select 'admin' = any (roles) from public.mi_contexto('cartec')), 'sigue figurando como admin';
+end $$;
+select pruebas.espera_error($q$select public.quitar_rol((select id from public.tenants where slug='cartec'), 'alumno-a', 'alumno')$q$, 'NO_AUTORIZADO');
+-- El rol docente sí sigue valiendo.
+do $$ begin
+  assert private.tengo_rol((select id from public.tenants where slug='cartec'), array['admin', 'docente'])
+         = exists (select 1 from public.membresias where usuario_id = 'admin-cartec' and rol = 'docente'),
+         'docente no depende del doble factor';
+end $$;
+
+-- El interruptor de emergencia del dueño de la base lo suelta.
+reset role; insert into private.seguridad_academia (tenant_id, exige_doble_factor_admin)
+  select id, false from public.tenants where slug = 'cartec';
+set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+do $$ begin
+  assert (select count(*) from public.miembros_institucion((select id from public.tenants where slug='cartec'))) >= 1, 'interruptor';
+end $$;
+reset role; delete from private.seguridad_academia;
+reset role; update auth."user" set "twoFactorEnabled" = true where id = 'admin-cartec';
+set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+do $$ begin
+  assert (select doble_factor from public.mi_contexto('cartec')), 'con doble factor';
+  assert (select count(*) from public.miembros_institucion((select id from public.tenants where slug='cartec'))) >= 1, 'vuelve a ver miembros';
+end $$;
+
+-- Si Auth no expone la marca, no se bloquea a nadie (NULL).
+reset role; alter table auth."user" rename column "twoFactorEnabled" to tfa_oculta;
+set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+do $$ begin
+  assert (select doble_factor from public.mi_contexto('cartec')) is null, 'no se sabe';
+  assert (select count(*) from public.miembros_institucion((select id from public.tenants where slug='cartec'))) >= 1, 'sin marca no bloquea';
+end $$;
+reset role; alter table auth."user" rename column tfa_oculta to "twoFactorEnabled";
+
+\echo 'Pruebas de doble factor pasaron'

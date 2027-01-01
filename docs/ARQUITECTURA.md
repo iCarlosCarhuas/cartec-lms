@@ -75,12 +75,20 @@ Por qué conviene: los casos de uso se prueban con adaptadores falsos en miliseg
 | A04 Diseño inseguro | Solo correos autorizados crean cuenta. Los pasos que cuestan (mandar un correo) van detrás de la lista y de la contraseña. |
 | A05 Configuración | Cabeceras: CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`. Cuerpo máximo de 64 KB. CORS solo para el dominio de la app. |
 | A06 Componentes | Dependencias fijadas en `Cargo.lock` y `pubspec.lock`; `cargo audit` para revisar avisos. |
-| A07 Autenticación | Mismo mensaje para "correo no existe" y "contraseña mala", límite por IP y por correo, verificación de correo obligatoria, sesión que se cierra si el acceso venció. |
+| A07 Autenticación | Mismo mensaje para "correo no existe" y "contraseña mala", límite por IP y por correo, verificación de correo obligatoria, sesión que se cierra si el acceso venció. Doble factor (TOTP + 10 códigos de respaldo) obligatorio para admin, exigido en la base (ver abajo). Nadie puede quitarse su propio rol admin ni dejar la academia sin admin (trigger en `membresias`). |
 | A08 Integridad | Despliegue por GitHub Actions con OIDC (sin llaves de AWS guardadas), solo desde `main`. |
 | A09 Registros | Logs en CloudWatch sin correos, contraseñas ni tokens; los detalles técnicos van al log, nunca al usuario. |
 | A10 SSRF | La API no descarga URLs que mande el usuario. De los videos solo se guarda el id de YouTube o Vimeo. |
 
 Lo que **no** se puede hacer con este hosting: Amplify Gen 3 no deja poner cabeceras HTTP a un sitio estático. Por eso la CSP va como `<meta>` (la inserta `scripts/desplegar.sh`), y `X-Frame-Options`/`frame-ancestors` del sitio no aplican (una `<meta>` no los admite). Con dominio propio y Cloudflare delante se pueden agregar sin costo.
+
+### Doble factor para admin: dónde se exige y por qué ahí
+
+- **Gratis**: el plugin `twoFactor` de Amplify Auth (TOTP + códigos de respaldo). SMS cuesta por mensaje y el código por correo gasta la cuota diaria de correos; por eso se dejó solo la app.
+- **Flujo BFF**: `POST /v1/auth/ingreso` devuelve `segundo_paso` + un `desafio` (la cookie firmada y corta que Auth entrega tras la contraseña). La app manda el código a `POST /v1/auth/doble-factor`, y recién ahí hay sesión. Activar, ver el QR otra vez o crear códigos de respaldo vuelve a pedir la **contraseña**: una sesión robada sola no puede cambiar el segundo factor.
+- **La base decide**: `private.tengo_rol` (que usan todas las políticas RLS y funciones de admin) solo cuenta el rol `admin` si `auth."user"."twoFactorEnabled"` es verdadero. Como Auth no abre sesión a una cuenta con doble factor sin el código, esa marca basta. Aunque alguien llame a la Data API directo con su token, sin doble factor no administra.
+- **Sin quedarse fuera**: si la base no pudiera leer la marca (cambio en Auth), `doble_factor_activo()` devuelve NULL y no bloquea; el dueño de la base tiene además el interruptor `private.seguridad_academia`. Lo del celular perdido está en la Guía de uso.
+- **Autoprotección del admin**: un trigger `BEFORE DELETE OR UPDATE` en `membresias` rechaza `ADMIN_PROPIO` y `ULTIMO_ADMIN` por cualquier camino. La regla en la tabla, no en una función, porque la RLS también deja borrar filas directo.
 
 > **Regla que te llevas:** seguridad en capas: la base (RLS), la API (validación y límites) y el navegador (cabeceras). Ninguna capa confía en la de afuera.
 

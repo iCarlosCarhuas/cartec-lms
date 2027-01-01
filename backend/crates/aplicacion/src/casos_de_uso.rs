@@ -9,7 +9,10 @@ use dominio::aprendizaje::{Avance, ContenidoLeccion, CursoEnProgreso};
 use dominio::catalogo::{EstructuraCurso, NuevoCurso, ResumenCurso, TerminoBusqueda};
 use dominio::certificado::{CertificadoVerificado, CodigoCertificado};
 use dominio::evaluacion::{EvaluacionParaRendir, RespuestasEnviadas, ResultadoIntento};
-use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, Sesion, TokenAcceso, TokenRestablecer, TokenSesion};
+use dominio::identidad::{
+    ActivacionDobleFactor, CodigoSegundoPaso, Contrasena, Credenciales, Email, Ingreso, NombrePersona, Registro, Sesion, TokenAcceso,
+    TokenDesafio, TokenRestablecer, TokenSesion,
+};
 use dominio::ids::{CategoriaId, CursoId, EvaluacionId, InscripcionId, LeccionId, OpcionId, PreguntaId};
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
@@ -41,6 +44,8 @@ struct Limite {
 const LIMITE_CORREOS: Limite = Limite { por_ip: 10, por_correo: 3, segundos: 3600 };
 /// Ingresos: más holgado (una persona se equivoca de contraseña).
 const LIMITE_INGRESOS: Limite = Limite { por_ip: 30, por_correo: 10, segundos: 900 };
+/// Códigos del doble factor por IP (Auth además bloquea la cuenta tras 10 malos).
+const LIMITE_SEGUNDO_PASO: u32 = 20;
 
 /// Detalle de un curso tal como lo ve quien pregunta.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,16 +87,63 @@ impl Lms {
     }
 
     /// Ingresa y activa el acceso en la institución desde la que entra.
-    pub async fn ingresar(&self, email: &str, contrasena: &str, institucion: Option<&str>, ip: Option<&str>) -> Resultado<Sesion> {
+    /// Si la cuenta tiene doble factor devuelve `SegundoPaso`: la
+    /// contraseña estuvo bien pero todavía no hay sesión.
+    pub async fn ingresar(&self, email: &str, contrasena: &str, institucion: Option<&str>, ip: Option<&str>) -> Resultado<Ingreso> {
         // Mismo error para "correo no existe" y "contraseña mala": no
         // revelamos qué correos tienen cuenta (enumeración, OWASP A07).
         let credenciales = Credenciales::parse(email, contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
         self.limitar("ingreso", ip, &credenciales.email, LIMITE_INGRESOS).await?;
-        let sesion = self.identidad.ingresar(&credenciales).await?;
+        let ingreso = self.identidad.ingresar(&credenciales).await?;
+        if let (Ingreso::Listo(sesion), Some(slug)) = (&ingreso, institucion) {
+            self.verificar_acceso(sesion, &Slug::parse(slug)?).await?;
+        }
+        Ok(ingreso)
+    }
+
+    /// Segundo paso del ingreso: código de la app o de respaldo.
+    pub async fn segundo_paso(&self, desafio: &str, codigo: &str, institucion: Option<&str>, ip: Option<&str>) -> Resultado<Sesion> {
+        let desafio = TokenDesafio::parse(desafio).map_err(|_| ErrorDominio::Regla(ReglaIncumplida::SegundoPasoVencido))?;
+        let codigo = CodigoSegundoPaso::parse(codigo)?;
+        if let Some(ip) = ip {
+            match self.acceso.permitir_intento(&format!("segundo-paso:ip:{ip}"), LIMITE_SEGUNDO_PASO, 900).await {
+                Ok(true) => {}
+                Ok(false) => return Err(ErrorDominio::DemasiadosIntentos),
+                Err(e) => tracing::warn!(error = %e, "el limitador no respondió; sigo"),
+            }
+        }
+        let sesion = self.identidad.segundo_paso(&desafio, &codigo).await?;
         if let Some(slug) = institucion {
             self.verificar_acceso(&sesion, &Slug::parse(slug)?).await?;
         }
+        tracing::info!("ingreso con doble factor");
         Ok(sesion)
+    }
+
+    /// Activar el doble factor: pide la contraseña de nuevo (que no baste
+    /// con una sesión robada) y devuelve el QR y los códigos de respaldo.
+    pub async fn activar_doble_factor(&self, sesion: &str, contrasena: &str) -> Resultado<ActivacionDobleFactor> {
+        let contrasena = Contrasena::parse(contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
+        self.identidad.activar_doble_factor(&TokenSesion::parse(sesion)?, &contrasena).await
+    }
+
+    pub async fn confirmar_doble_factor(&self, sesion: &str, codigo: &str) -> Resultado<Option<Sesion>> {
+        let codigo = CodigoSegundoPaso::parse(codigo)?;
+        let nueva = self.identidad.confirmar_doble_factor(&TokenSesion::parse(sesion)?, &codigo).await?;
+        tracing::info!("doble factor activado");
+        Ok(nueva)
+    }
+
+    /// Para pasar el doble factor a un celular nuevo (con la contraseña).
+    pub async fn uri_doble_factor(&self, sesion: &str, contrasena: &str) -> Resultado<ActivacionDobleFactor> {
+        let contrasena = Contrasena::parse(contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
+        let uri = self.identidad.uri_doble_factor(&TokenSesion::parse(sesion)?, &contrasena).await?;
+        Ok(ActivacionDobleFactor { uri_totp: uri, codigos_respaldo: vec![] })
+    }
+
+    pub async fn nuevos_codigos_respaldo(&self, sesion: &str, contrasena: &str) -> Resultado<Vec<String>> {
+        let contrasena = Contrasena::parse(contrasena).map_err(|_| ErrorDominio::CredencialesInvalidas)?;
+        self.identidad.nuevos_codigos_respaldo(&TokenSesion::parse(sesion)?, &contrasena).await
     }
 
     /// Activa (o consulta) el acceso. Si no puede entrar (no autorizado,
@@ -146,8 +198,10 @@ impl Lms {
             return Err(ErrorDominio::CredencialesInvalidas);
         }
         match self.identidad.ingresar(&credenciales).await {
+            // Con doble factor ya estaba verificado (sin sesión que cerrar).
+            Ok(Ingreso::SegundoPaso(_)) => Err(ErrorDominio::Regla(ReglaIncumplida::CorreoYaVerificado)),
             // Ya estaba verificado: no hace falta ningún correo.
-            Ok(sesion) => {
+            Ok(Ingreso::Listo(sesion)) => {
                 if let Err(e) = self.identidad.salir(&sesion.sesion).await {
                     tracing::warn!(error = %e, "no pude cerrar la sesión de prueba");
                 }

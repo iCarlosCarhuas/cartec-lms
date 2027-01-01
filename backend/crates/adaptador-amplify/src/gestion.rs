@@ -26,6 +26,8 @@ struct FilaContexto {
     roles: Vec<String>,
     #[serde(default)]
     acceso_vence: Option<String>,
+    #[serde(default)]
+    doble_factor: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +92,7 @@ impl RepositorioGestion for ClienteAmplify {
             nombre: f.nombre,
             roles: roles_desde(&f.roles),
             acceso_vence,
+            doble_factor: f.doble_factor,
         })
     }
 

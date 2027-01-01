@@ -2,6 +2,33 @@
 
 Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada uno ve solo su parte del menú.
 
+## Doble factor (obligatorio para admin)
+
+Los admins entran con su contraseña **y** un código de 6 dígitos de una app autenticadora gratuita (Google Authenticator, Microsoft Authenticator, 1Password…). Es gratis: no usa SMS ni correos.
+
+**Activarlo**: menú de tu cuenta → **Seguridad (doble factor)**. Si eres admin y no lo tienes, al abrir el Dashboard o Institución te lleva ahí solo.
+
+1. Escribe tu contraseña.
+2. Escanea el QR con la app (o escribe la clave que sale debajo).
+3. Guarda los **10 códigos de respaldo** fuera del celular (papel o gestor de contraseñas). Se ven una sola vez.
+4. Escribe el código que muestra la app. Listo.
+
+Hasta activarlo, la base no te deja administrar (tu rol de docente sí sigue). Docentes y alumnos pueden activarlo si quieren.
+
+**Si pierdes o cambias el celular**
+
+- **Cambié de celular y tengo el viejo**: entra, ve a **Seguridad → Ver el QR para un celular nuevo** y escanéalo en el nuevo.
+- **Perdí el celular**: al entrar, en vez del código de la app escribe **uno de tus códigos de respaldo** (cada uno sirve una vez). Ya dentro, en **Seguridad**, escanea el QR en tu celular nuevo y crea códigos de respaldo nuevos.
+- **Perdí el celular y los códigos**: ningún admin puede saltarse el doble factor desde la app. Solo tú, como dueño de la cuenta de AWS, desde la consola de Amplify → **Base de datos → Editor de SQL**, entorno **preview**, cambiando el correo:
+
+  ```sql
+  delete from auth."twoFactor" where "userId" = (select id from auth."user" where email = 'TU_CORREO');
+  update auth."user" set "twoFactorEnabled" = false where email = 'TU_CORREO';
+  ```
+
+  Con eso entras solo con la contraseña y lo vuelves a activar. Es un cambio de emergencia en las tablas de Auth: úsalo solo en ese caso.
+- **Lo más seguro**: que la academia tenga **dos admins**, cada uno con su doble factor. Así nunca dependes de un solo celular.
+
 ## Admin
 
 **Dar acceso a un alumno** (después de que pague):

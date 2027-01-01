@@ -196,6 +196,66 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'Admin'), findsOneWidget, reason: 'a la otra persona sí se le puede dar');
   });
 
+  testWidgets('cuenta con doble factor: después de la contraseña pide el código de la app', (t) async {
+    final pedidos = <String>[];
+    final (d, _) = await _dep(
+        cliente: _api({
+      '/v1/auth/ingreso': (200, {'segundo_paso': true, 'desafio': 'tf=paso', 'metodos': ['app', 'respaldo']}),
+      '/v1/auth/doble-factor': (200, {'sesion': 's2', 'acceso': 'jwt2', 'acceso_expira_en_seg': 840}),
+    }, pedidos));
+    await _abrir(t, d, '/ingresar');
+    await _escribir(t, 'Correo', 'carlos@correo.pe');
+    await _escribir(t, 'Contraseña', 'una frase larga');
+    await t.tap(find.widgetWithText(FilledButton, 'Ingresar'));
+    await t.pumpAndSettle();
+    expect(find.text('Código de tu app'), findsOneWidget);
+    expect(d.sesion.conectado, isFalse, reason: 'la contraseña sola no abre sesión');
+    await t.enterText(find.widgetWithText(TextField, 'Código'), '123 456');
+    await t.tap(find.widgetWithText(FilledButton, 'Entrar'));
+    await t.pumpAndSettle();
+    expect(d.sesion.conectado, isTrue);
+    expect(pedidos.last, contains('"desafio":"tf=paso"'));
+    expect(pedidos.last, contains('"codigo":"123456"'));
+  });
+
+  testWidgets('admin sin doble factor: el Dashboard lo lleva a activarlo con QR y códigos de respaldo', (t) async {
+    final pedidos = <String>[];
+    final (d, _) = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', roles: ['admin'], esAdmin: true, dobleFactor: false),
+      cliente: _api({
+        '/v1/auth/doble-factor/activar': (200, {
+          'uri': 'otpauth://totp/CARTEC:carlos?secret=JBSWY3DPEHPK3PXP&issuer=CARTEC',
+          'clave': 'JBSWY3DPEHPK3PXP',
+          'codigos_respaldo': ['aaaa-1111', 'bbbb-2222'],
+        }),
+        '/v1/auth/doble-factor/confirmar': (200, {'activo': true, 'sesion': {'sesion': 's3', 'acceso': 'jwt3', 'acceso_expira_en_seg': 840}}),
+      }, pedidos),
+    );
+    await _abrir(t, d, '/cartec-dashboard');
+    expect(find.text('Seguridad de tu cuenta'), findsOneWidget, reason: 'sin doble factor no entra al Dashboard');
+    expect(find.textContaining('Como eres admin'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Tu contraseña'), 'una frase larga');
+    await t.tap(find.widgetWithText(FilledButton, 'Continuar'));
+    await t.pumpAndSettle();
+    expect(find.text('JBSWY3DPEHPK3PXP'), findsOneWidget, reason: 'clave para escribir a mano');
+    expect(find.text('aaaa-1111'), findsOneWidget);
+    final activar = find.widgetWithText(FilledButton, 'Activar doble factor');
+    expect(t.widget<FilledButton>(activar).onPressed, isNull, reason: 'primero confirma que guardó los códigos');
+    await t.ensureVisible(find.byType(Checkbox));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Checkbox));
+    await t.enterText(find.widgetWithText(TextField, 'Código de 6 dígitos'), '654321');
+    await t.pump();
+    await t.ensureVisible(activar);
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(activar).onPressed, isNotNull, reason: 'con la casilla marcada');
+    await t.tap(activar);
+    await t.pumpAndSettle();
+    expect(find.textContaining('el doble factor quedó activo'), findsOneWidget);
+    expect(pedidos.where((p) => p.contains('doble-factor/confirmar')).single, contains('"codigo":"654321"'));
+  });
+
   testWidgets('un docente que escribe /cartec-dashboard vuelve al inicio', (t) async {
     final (d, repo) = await _dep(
       sesion: 's',

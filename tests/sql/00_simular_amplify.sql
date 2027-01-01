@@ -30,5 +30,7 @@ create table if not exists auth."user" (
   name            text,
   email           text not null unique,
   "emailVerified" boolean not null default false,
+  -- Lo agrega el plugin twoFactor de Auth.
+  "twoFactorEnabled" boolean default false,
   "createdAt"     timestamptz not null default now()
 );

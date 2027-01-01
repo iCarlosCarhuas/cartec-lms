@@ -52,7 +52,30 @@ pub trait ProveedorIdentidad: Send + Sync {
     async fn registrar(&self, credenciales: &Credenciales, nombre: &NombrePersona) -> Resultado<Registro>;
     /// Con el correo sin verificar falla con `CorreoSinVerificar` y manda
     /// un enlace nuevo.
-    async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<Sesion>;
+    async fn ingresar(&self, credenciales: &Credenciales) -> Resultado<dominio::identidad::Ingreso>;
+    /// Termina el ingreso con el código de la app o uno de respaldo.
+    async fn segundo_paso(
+        &self,
+        desafio: &dominio::identidad::TokenDesafio,
+        codigo: &dominio::identidad::CodigoSegundoPaso,
+    ) -> Resultado<Sesion>;
+    /// Empieza a activar el doble factor (pide la contraseña otra vez).
+    async fn activar_doble_factor(
+        &self,
+        sesion: &TokenSesion,
+        contrasena: &dominio::identidad::Contrasena,
+    ) -> Resultado<dominio::identidad::ActivacionDobleFactor>;
+    /// Lo deja activo con el primer código de la app. Puede devolver una
+    /// sesión nueva (Auth cambia la sesión al activarlo).
+    async fn confirmar_doble_factor(
+        &self,
+        sesion: &TokenSesion,
+        codigo: &dominio::identidad::CodigoSegundoPaso,
+    ) -> Resultado<Option<Sesion>>;
+    /// El otpauth:// otra vez, para pasar el doble factor a un celular nuevo.
+    async fn uri_doble_factor(&self, sesion: &TokenSesion, contrasena: &dominio::identidad::Contrasena) -> Resultado<String>;
+    /// Reemplaza los 10 códigos de respaldo.
+    async fn nuevos_codigos_respaldo(&self, sesion: &TokenSesion, contrasena: &dominio::identidad::Contrasena) -> Resultado<Vec<String>>;
     /// Manda otra vez el enlace de verificación. Responde igual exista o
     /// no la cuenta (no revelamos qué correos están registrados).
     async fn reenviar_verificacion(&self, email: &Email) -> Resultado<()>;

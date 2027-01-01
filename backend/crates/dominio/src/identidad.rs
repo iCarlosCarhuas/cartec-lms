@@ -142,6 +142,65 @@ macro_rules! secreto {
 secreto!(TokenAcceso);
 // Sesión larga (7 días) que permite pedir nuevos tokens de acceso.
 secreto!(TokenSesion);
+// Paso intermedio del doble factor: la contraseña ya fue correcta y falta
+// el código. Dura pocos minutos y solo sirve para ese segundo paso.
+secreto!(TokenDesafio);
+
+/// Resultado de ingresar con la contraseña.
+#[derive(Debug, Clone)]
+pub enum Ingreso {
+    Listo(Sesion),
+    /// La cuenta tiene doble factor: falta el código de la app
+    /// autenticadora (o uno de respaldo).
+    SegundoPaso(TokenDesafio),
+}
+
+/// Código de 6 dígitos de la app autenticadora o código de respaldo.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CodigoSegundoPaso(String);
+
+impl CodigoSegundoPaso {
+    /// Solo letras, dígitos y guiones, de 6 a 32 caracteres (los de
+    /// respaldo son más largos). Quita espacios que se cuelan al copiar.
+    pub fn parse(texto: &str) -> Resultado<Self> {
+        let t: String = texto.chars().filter(|c| !c.is_whitespace()).collect();
+        let ok = (6..=32).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        if ok {
+            Ok(Self(t))
+        } else {
+            Err(ErrorDominio::validacion("escribe el código de 6 dígitos de tu app o un código de respaldo"))
+        }
+    }
+
+    pub fn revelar(&self) -> &str {
+        &self.0
+    }
+
+    /// Los de la app son 6 dígitos; cualquier otro es de respaldo.
+    pub fn es_de_app(&self) -> bool {
+        self.0.len() == 6 && self.0.bytes().all(|b| b.is_ascii_digit())
+    }
+}
+
+impl fmt::Debug for CodigoSegundoPaso {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CodigoSegundoPaso(***)")
+    }
+}
+
+/// Lo que se muestra UNA vez al activar el doble factor.
+#[derive(Clone)]
+pub struct ActivacionDobleFactor {
+    /// otpauth://… para el código QR.
+    pub uri_totp: String,
+    pub codigos_respaldo: Vec<String>,
+}
+
+impl fmt::Debug for ActivacionDobleFactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ActivacionDobleFactor(***)")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Sesion {
@@ -238,5 +297,21 @@ mod tests {
     fn nombre_compacta_espacios() {
         assert_eq!(NombrePersona::parse("  Ana   María ").unwrap().as_str(), "Ana María");
         assert!(NombrePersona::parse("A").is_err());
+    }
+}
+
+#[cfg(test)]
+mod pruebas_doble_factor {
+    use super::*;
+
+    #[test]
+    fn codigo_de_app_o_de_respaldo() {
+        let app = CodigoSegundoPaso::parse(" 123 456 ").unwrap();
+        assert!(app.es_de_app());
+        assert_eq!(app.revelar(), "123456");
+        assert!(!CodigoSegundoPaso::parse("abcde-12345").unwrap().es_de_app());
+        assert!(CodigoSegundoPaso::parse("12345").is_err());
+        assert!(CodigoSegundoPaso::parse("12345'; drop").is_err());
+        assert_eq!(format!("{app:?}"), "CodigoSegundoPaso(***)", "no sale en logs");
     }
 }

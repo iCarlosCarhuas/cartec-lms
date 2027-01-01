@@ -110,7 +110,11 @@ async fn ingreso_toma_la_cookie_y_pide_el_jwt() {
         .await;
 
     let c = cliente(&s).await;
-    let sesion = c.ingresar(&Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap()).await.unwrap();
+    let dominio::identidad::Ingreso::Listo(sesion) =
+        c.ingresar(&Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap()).await.unwrap()
+    else {
+        panic!("sin doble factor entra directo")
+    };
     assert_eq!(sesion.sesion.revelar(), "amplifygen3.session_token=ses123.firma");
     assert_eq!(sesion.acceso.revelar(), "eyJ.jwt.firmado");
     assert_eq!(sesion.nombre.as_ref().map(|n| n.as_str()), Some("Ana Pérez"));
@@ -299,4 +303,97 @@ async fn publicar_sin_permiso_devuelve_no_autorizado() {
         .await;
     let c = cliente(&s).await;
     assert_eq!(c.publicar(&ctx(), CursoId(uuid::Uuid::nil())).await.unwrap_err(), ErrorDominio::NoAutorizado);
+}
+
+/// Cuenta con doble factor: Auth responde twoFactorRedirect y la cookie
+/// del paso; con el código de la app llega la sesión.
+#[tokio::test]
+async fn ingreso_con_doble_factor_en_dos_pasos() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-in/email"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .append_header("set-cookie", "amplifygen3.two_factor=paso.firmado; Max-Age=600; Path=/; HttpOnly")
+                .set_body_json(json!({"twoFactorRedirect": true, "twoFactorMethods": ["totp"]})),
+        )
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/two-factor/verify-totp"))
+        .and(header("cookie", "amplifygen3.two_factor=paso.firmado"))
+        .and(wiremock::matchers::body_json(json!({"code": "123456"})))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .append_header("set-cookie", "amplifygen3.session_token=ses2fa.firma; Path=/; HttpOnly")
+                .set_body_json(json!({"user": {"id": "u1", "name": "Carlos"}})),
+        )
+        .expect(1)
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/two-factor/verify-backup-code"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({"code": "INVALID_BACKUP_CODE"})))
+        .mount(&s)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/auth/token"))
+        .and(header("cookie", "amplifygen3.session_token=ses2fa.firma"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "eyJ.jwt.2fa"})))
+        .mount(&s)
+        .await;
+
+    let c = cliente(&s).await;
+    let dominio::identidad::Ingreso::SegundoPaso(desafio) =
+        c.ingresar(&Credenciales::parse("carlos@cartec.pe", "clave-muy-larga").unwrap()).await.unwrap()
+    else {
+        panic!("debía pedir el segundo paso")
+    };
+    assert_eq!(desafio.revelar(), "amplifygen3.two_factor=paso.firmado");
+    let codigo = dominio::identidad::CodigoSegundoPaso::parse("123 456").unwrap();
+    let sesion = c.segundo_paso(&desafio, &codigo).await.unwrap();
+    assert_eq!(sesion.acceso.revelar(), "eyJ.jwt.2fa");
+    assert_eq!(sesion.nombre.as_ref().map(|n| n.as_str()), Some("Carlos"));
+    let malo = dominio::identidad::CodigoSegundoPaso::parse("abcd-efgh-ij").unwrap();
+    assert_eq!(
+        c.segundo_paso(&desafio, &malo).await.unwrap_err(),
+        ErrorDominio::Regla(dominio::ReglaIncumplida::CodigoIncorrecto),
+        "un código de respaldo malo no abre sesión"
+    );
+}
+
+#[tokio::test]
+async fn activar_doble_factor_devuelve_qr_y_respaldo_y_la_sesion_nueva() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/two-factor/enable"))
+        .and(header("cookie", "amplifygen3.session_token=vieja.firma"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "totpURI": "otpauth://totp/CARTEC:carlos?secret=JBSWY3DP&issuer=CARTEC",
+            "backupCodes": ["aaaa-1111", "bbbb-2222"]
+        })))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/two-factor/verify-totp"))
+        .and(header("cookie", "amplifygen3.session_token=vieja.firma"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .append_header("set-cookie", "amplifygen3.session_token=nueva.firma; Path=/; HttpOnly")
+                .set_body_json(json!({"token": "x"})),
+        )
+        .mount(&s)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/auth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "eyJ.nuevo"})))
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    let vieja = dominio::identidad::TokenSesion::parse("amplifygen3.session_token=vieja.firma").unwrap();
+    let a = c.activar_doble_factor(&vieja, &dominio::identidad::Contrasena::parse("clave-muy-larga").unwrap()).await.unwrap();
+    assert!(a.uri_totp.starts_with("otpauth://"));
+    assert_eq!(a.codigos_respaldo.len(), 2);
+    let nueva = c.confirmar_doble_factor(&vieja, &dominio::identidad::CodigoSegundoPaso::parse("654321").unwrap()).await.unwrap();
+    assert_eq!(nueva.unwrap().sesion.revelar(), "amplifygen3.session_token=nueva.firma");
 }

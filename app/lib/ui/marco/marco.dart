@@ -252,6 +252,8 @@ class _MenuUsuario extends StatelessWidget {
         if (perfil.esAdmin)
           const PopupMenuItem(
               value: '/cartec-dashboard', child: ListTile(leading: Icon(Icons.how_to_reg_outlined), title: Text('CARTEC Dashboard'))),
+        const PopupMenuItem(
+            value: '/seguridad', child: ListTile(leading: Icon(Icons.phonelink_lock_outlined), title: Text('Seguridad (doble factor)'))),
         const PopupMenuItem(value: '/verificar', child: ListTile(leading: Icon(Icons.verified_outlined), title: Text('Verificar certificado'))),
         const PopupMenuItem(value: 'salir', child: ListTile(leading: Icon(Icons.logout), title: Text('Cerrar sesión'))),
       ],

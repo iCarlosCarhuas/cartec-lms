@@ -41,7 +41,10 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
     return ApiLms.decodificar(r);
   }
 
+  bool _recordar = false;
+
   Future<void> _guardar(Map<String, dynamic> s, bool recordar) async {
+    _recordar = recordar;
     _sesion = s['sesion'] as String;
     _acceso = s['acceso'] as String;
     // 30 s de margen: renovamos antes de que venza en pleno pedido.
@@ -53,9 +56,56 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
   /// Ingresa. Manda la institución para que la API revise el acceso:
   /// si está pendiente, rechazada o vencida, la API responde 403 con un
   /// código (ACCESO_NO_AUTORIZADO, SUSCRIPCION_VENCIDA...) y un mensaje claro, y no abre sesión.
-  Future<void> ingresar(String email, String contrasena, {bool recordar = false}) async => _guardar(
-      await _post('/v1/auth/ingreso', {'email': email.trim(), 'contrasena': contrasena, 'institucion': Config.institucion}),
+  ///
+  /// Si la cuenta tiene doble factor, la contraseña fue correcta pero
+  /// todavía no hay sesión: devuelve el "desafío" para [segundoPaso].
+  Future<String?> ingresar(String email, String contrasena, {bool recordar = false}) async {
+    final r = await _post('/v1/auth/ingreso', {'email': email.trim(), 'contrasena': contrasena, 'institucion': Config.institucion})
+        as Map<String, dynamic>;
+    if (r['segundo_paso'] == true) return r['desafio'] as String;
+    await _guardar(r, recordar);
+    return null;
+  }
+
+  /// Termina el ingreso con el código de la app (6 dígitos) o uno de respaldo.
+  Future<void> segundoPaso(String desafio, String codigo, {bool recordar = false}) async => _guardar(
+      await _post('/v1/auth/doble-factor', {'desafio': desafio, 'codigo': codigo.trim(), 'institucion': Config.institucion})
+          as Map<String, dynamic>,
       recordar);
+
+  /// Paso 1 de activar el doble factor: pide la contraseña otra vez.
+  Future<ActivacionDobleFactor> activarDobleFactor(String contrasena) async => ActivacionDobleFactor.fromJson(
+      await _post('/v1/auth/doble-factor/activar', {'sesion': _sesionActual, 'contrasena': contrasena}) as Map<String, dynamic>);
+
+  /// Paso 2: el primer código de la app lo deja activo. Auth cambia la
+  /// sesión por una nueva, que guardamos.
+  Future<void> confirmarDobleFactor(String codigo) async {
+    final r = await _post('/v1/auth/doble-factor/confirmar', {'sesion': _sesionActual, 'codigo': codigo.trim()})
+        as Map<String, dynamic>;
+    final nueva = r['sesion'];
+    if (nueva is Map<String, dynamic>) {
+      await _guardar(nueva, _recordar);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// El QR otra vez, para pasar el doble factor a un celular nuevo.
+  Future<ActivacionDobleFactor> qrDobleFactor(String contrasena) async => ActivacionDobleFactor.fromJson(
+      await _post('/v1/auth/doble-factor/qr', {'sesion': _sesionActual, 'contrasena': contrasena}) as Map<String, dynamic>);
+
+  /// Reemplaza los 10 códigos de respaldo (los viejos dejan de servir).
+  Future<List<String>> nuevosCodigosRespaldo(String contrasena) async {
+    final r = await _post('/v1/auth/doble-factor/respaldo', {'sesion': _sesionActual, 'contrasena': contrasena})
+        as Map<String, dynamic>;
+    return (r['codigos_respaldo'] as List).cast<String>();
+  }
+
+  String get _sesionActual {
+    final s = _sesion;
+    if (s == null) throw const ErrorLms(401, 'SIN_SESION', 'Inicia sesión para continuar.');
+    return s;
+  }
 
   /// Crea la cuenta. Devuelve true cuando hay que verificar el correo
   /// (Auth mandó un enlace) y todavía no hay sesión.
@@ -140,6 +190,7 @@ class PerfilControlador extends ChangeNotifier {
   bool get cargando => _cargando;
   bool get puedeEnsenar => _contexto?.puedeEnsenar ?? false;
   bool get esAdmin => _contexto?.esAdmin ?? false;
+  bool get faltaDobleFactor => _contexto?.faltaDobleFactor ?? false;
 
   void _alCambiarSesion() {
     if (_sesion.conectado == _conectadoAntes) return;

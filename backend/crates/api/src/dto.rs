@@ -72,6 +72,57 @@ pub struct SesionIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SegundoPasoIn {
+    pub desafio: String,
+    pub codigo: String,
+    #[serde(default)]
+    pub institucion: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DobleFactorContrasenaIn {
+    pub sesion: String,
+    pub contrasena: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DobleFactorCodigoIn {
+    pub sesion: String,
+    pub codigo: String,
+}
+
+/// Se muestra una sola vez: el QR (otpauth://), la clave para escribirla a
+/// mano y los códigos de respaldo.
+#[derive(Serialize)]
+pub struct ActivacionOut {
+    pub uri: String,
+    pub clave: Option<String>,
+    pub codigos_respaldo: Vec<String>,
+}
+
+impl From<dominio::identidad::ActivacionDobleFactor> for ActivacionOut {
+    fn from(a: dominio::identidad::ActivacionDobleFactor) -> Self {
+        // La clave es el parámetro secret= del otpauth:// (para quien no
+        // puede escanear el QR).
+        let clave = a.uri_totp.split_once('?').and_then(|(_, q)| q.split('&').find_map(|p| p.strip_prefix("secret="))).map(str::to_owned);
+        Self { uri: a.uri_totp, clave, codigos_respaldo: a.codigos_respaldo }
+    }
+}
+
+/// Respuesta de /v1/auth/ingreso: la sesión, o que falta el segundo paso.
+pub fn ingreso_out(i: dominio::identidad::Ingreso) -> serde_json::Value {
+    match i {
+        dominio::identidad::Ingreso::Listo(s) => serde_json::to_value(SesionOut::from(s)).unwrap_or_default(),
+        dominio::identidad::Ingreso::SegundoPaso(d) => {
+            serde_json::json!({ "segundo_paso": true, "desafio": d.revelar(), "metodos": ["app", "respaldo"] })
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NuevoCursoIn {
     pub titulo: String,
     #[serde(default)]
@@ -508,6 +559,9 @@ pub struct ContextoOut {
     pub es_admin: bool,
     /// "AAAA-MM-DD" o null. La app avisa cuando faltan 7 días o menos.
     pub acceso_vence: Option<String>,
+    /// false: es admin pero falta activar el doble factor (la base no le
+    /// deja administrar hasta entonces). null: no se sabe.
+    pub doble_factor: Option<bool>,
 }
 
 impl From<MiContexto> for ContextoOut {
@@ -516,6 +570,7 @@ impl From<MiContexto> for ContextoOut {
             puede_ensenar: c.puede_ensenar(),
             es_admin: c.tiene(dominio::gestion::Rol::Admin),
             acceso_vence: c.acceso_vence.as_ref().map(|f| f.as_str().to_owned()),
+            doble_factor: c.doble_factor,
             roles: c.roles.iter().map(|r| r.como_texto()).collect(),
             institucion: c.institucion,
             nombre: c.nombre,

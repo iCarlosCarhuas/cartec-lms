@@ -90,6 +90,8 @@ pub struct MiContexto {
     pub roles: Vec<Rol>,
     /// Hasta cuándo tiene acceso como alumno (None: sin suscripción vigente).
     pub acceso_vence: Option<crate::acceso::Fecha>,
+    /// ¿Tiene activo el doble factor? None: Auth no lo dice.
+    pub doble_factor: Option<bool>,
 }
 
 impl MiContexto {

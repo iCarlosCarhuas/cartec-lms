@@ -57,6 +57,8 @@ insert into auth."user" (id, name, email, "emailVerified")
 select sub, sub, sub || '@prueba.pe', true
 from unnest(array['admin-cartec', 'docente-otra', 'alumno-a', 'alumno-b', 'nuevo-c', 'nuevo-d', 'nuevo-e']) sub
 on conflict do nothing;
+-- El admin de las pruebas ya activó su doble factor (ver 60_admins.sql).
+update auth."user" set "twoFactorEnabled" = true where id = 'admin-cartec';
 insert into public.membresias (tenant_id, usuario_id, rol)
 select id, 'admin-cartec', 'admin' from public.tenants where slug = 'cartec';
 insert into public.membresias values ('00000000-0000-0000-0000-0000000000b2', 'docente-otra', 'docente');
