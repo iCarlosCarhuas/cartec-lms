@@ -109,13 +109,32 @@ class ApiLms implements RepositorioLms {
     }
 
     var token = conSesion ? await _tokens.tokenVigente() : null;
-    var r = await hacer(token);
+    var r = await _conReintentos(metodo, () => hacer(token));
     if (r.statusCode == 401 && token != null) {
       // El token pudo vencer entre medio: renovamos una vez y reintentamos.
       token = await _tokens.forzarRenovacion();
       r = await hacer(token);
     }
     return decodificar(r);
+  }
+
+  /// La base de preview "duerme" tras unos minutos sin uso y la primera
+  /// consulta puede fallar mientras despierta. Solo las lecturas (GET) se
+  /// repiten, hasta 2 veces con una pausa corta: repetir una escritura
+  /// podría duplicarla.
+  static const pausaReintento = Duration(seconds: 2);
+  Future<http.Response> _conReintentos(String metodo, Future<http.Response> Function() hacer) async {
+    if (metodo != 'GET') return hacer();
+    for (var intento = 0;; intento++) {
+      final ultimo = intento == 2;
+      try {
+        final r = await hacer();
+        if (ultimo || !{502, 503, 504}.contains(r.statusCode)) return r;
+      } on Exception {
+        if (ultimo) rethrow;
+      }
+      await Future<void>.delayed(pausaReintento * (intento + 1));
+    }
   }
 
   static dynamic decodificar(http.Response r) {

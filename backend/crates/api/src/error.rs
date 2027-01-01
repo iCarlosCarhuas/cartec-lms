@@ -31,7 +31,6 @@ impl IntoResponse for ErrorApi {
                 let estado = match r {
                     ReglaIncumplida::CorreoYaRegistrado | ReglaIncumplida::CorreoYaVerificado => StatusCode::CONFLICT,
                     ReglaIncumplida::CorreoSinVerificar => StatusCode::FORBIDDEN,
-                    ReglaIncumplida::AlmacenNoActivado => StatusCode::SERVICE_UNAVAILABLE,
                     _ => StatusCode::UNPROCESSABLE_ENTITY,
                 };
                 (estado, r.codigo(), r.mensaje().into())
