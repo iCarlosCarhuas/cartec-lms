@@ -25,7 +25,7 @@ Tres tipos de cuenta: **admin** (la academia), **docente** y **alumno**. Cada un
 
 **Pagos**: todos los pagos registrados y el total.
 
-**Equipo**: escribe un correo y elige *Docente* o *Admin*. Si ya tiene cuenta, el rol es inmediato; si no, lo recibe al crear su cuenta con ese correo. Docentes y admins no necesitan plan. Para quitar un rol: **Institución → Miembros y roles**.
+**Equipo**: escribe un correo y elige *Docente* o *Admin*. Si ya tiene cuenta, el rol es inmediato; si no, lo recibe al crear su cuenta con ese correo. Docentes y admins no necesitan plan. Para quitar un rol: **Institución → Miembros y roles**. Tu propio rol de admin sale con candado: nadie puede quitarse el suyo (lo impide la base, no solo la pantalla) y la academia nunca queda sin admin. Si alguna vez hace falta, otro admin te lo quita.
 
 **Institución**: resultados por curso (inscritos, nota promedio, aprobación, certificados) y la lista de miembros.
 

@@ -66,6 +66,15 @@ class RepoFalso implements RepositorioLms {
   Future<void> restaurarAcceso(String id) async => llamadas.add('restaurar:$id');
 
   @override
+  Future<List<Miembro>> miembros() async => [
+        Miembro.fromJson({'usuario_id': 'yo', 'nombre': 'Carlos', 'roles': ['admin', 'docente'], 'desde': '2027-01-01T00:00:00Z', 'es_yo': true}),
+        Miembro.fromJson({'usuario_id': 'otra', 'nombre': 'Ana Docente', 'roles': ['docente'], 'desde': '2027-01-01T00:00:00Z', 'es_yo': false}),
+      ];
+
+  @override
+  Future<List<FilaReporte>> reporte() async => [];
+
+  @override
   Future<PerfilAlumno> perfilAlumno(String autorizadoId) async {
     llamadas.add('perfil:$autorizadoId');
     return PerfilAlumno.fromJson({

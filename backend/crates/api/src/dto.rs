@@ -599,6 +599,7 @@ pub struct MiembroOut {
     pub nombre: String,
     pub roles: Vec<&'static str>,
     pub desde: String,
+    pub es_yo: bool,
 }
 
 impl From<Miembro> for MiembroOut {
@@ -608,6 +609,7 @@ impl From<Miembro> for MiembroOut {
             nombre: m.nombre,
             roles: m.roles.iter().map(|r| r.como_texto()).collect(),
             desde: m.desde,
+            es_yo: m.es_yo,
         }
     }
 }

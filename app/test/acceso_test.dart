@@ -182,6 +182,20 @@ void main() {
     expect(find.text('Pagos'), findsWidgets);
   });
 
+  testWidgets('el admin no puede quitarse su propio rol desde Miembros', (t) async {
+    final (d, _) = await _dep(
+      sesion: 's',
+      contexto: const MiContexto(institucion: 'Academia CARTEC', roles: ['admin'], puedeEnsenar: true, esAdmin: true),
+    );
+    await _abrir(t, d, '/institucion');
+    await t.tap(find.text('Miembros y roles'));
+    await t.pumpAndSettle();
+    expect(find.text('Carlos (tú)'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget, reason: 'su admin sale con candado, sin botón');
+    expect(find.textContaining('Tu admin no se puede quitar'), findsOneWidget);
+    expect(find.widgetWithText(FilterChip, 'Admin'), findsOneWidget, reason: 'a la otra persona sí se le puede dar');
+  });
+
   testWidgets('un docente que escribe /cartec-dashboard vuelve al inicio', (t) async {
     final (d, repo) = await _dep(
       sesion: 's',

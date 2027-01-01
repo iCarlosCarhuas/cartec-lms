@@ -217,7 +217,7 @@ class _MiembrosState extends State<_Miembros> {
                               const SizedBox(width: Espacio.m),
                               Flexible(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(m.nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  Text(m.esYo ? '${m.nombre} (tú)' : m.nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
                                   Text('Desde ${_fecha(m.desde)}', style: const TextStyle(color: ColoresCartec.gris, fontSize: 13)),
                                 ]),
                               ),
@@ -228,14 +228,28 @@ class _MiembrosState extends State<_Miembros> {
                           else
                             Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
                               for (final (codigo, nombre, icono) in _roles)
-                                FilterChip(
-                                  avatar: Icon(icono, size: 18),
-                                  label: Text(nombre),
-                                  selected: m.roles.contains(codigo),
-                                  tooltip: m.roles.contains(codigo) ? 'Quitar rol $nombre' : 'Dar rol $nombre',
-                                  onSelected: (dar) => _alternar(m, codigo, dar),
-                                ),
+                                if (m.esYo && codigo == 'admin' && m.roles.contains('admin'))
+                                  // La base tampoco lo permite (ADMIN_PROPIO): así nadie
+                                  // se deja fuera del panel por un toque.
+                                  Tooltip(
+                                    message: 'No puedes quitarte tu propio rol de admin',
+                                    child: Chip(avatar: const Icon(Icons.lock_outline, size: 18), label: Text(nombre)),
+                                  )
+                                else
+                                  FilterChip(
+                                    avatar: Icon(icono, size: 18),
+                                    label: Text(nombre),
+                                    selected: m.roles.contains(codigo),
+                                    tooltip: m.roles.contains(codigo) ? 'Quitar rol $nombre' : 'Dar rol $nombre',
+                                    onSelected: (dar) => _alternar(m, codigo, dar),
+                                  ),
                             ]),
+                            if (m.esYo && m.roles.contains('admin'))
+                              const Padding(
+                                padding: EdgeInsets.only(top: Espacio.xs),
+                                child: Text('Tu admin no se puede quitar desde tu cuenta. Si hace falta, otro admin te lo quita.',
+                                    style: TextStyle(color: ColoresCartec.gris)),
+                              ),
                         ],
                       ),
                     ),

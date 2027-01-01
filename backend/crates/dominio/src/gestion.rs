@@ -109,6 +109,8 @@ pub struct Miembro {
     pub nombre: String,
     pub roles: Vec<Rol>,
     pub desde: String,
+    /// Es la persona que pregunta (no puede quitarse su propio admin).
+    pub es_yo: bool,
 }
 
 // ----------------------------------------------------------------------

@@ -59,6 +59,8 @@ struct FilaMiembro {
     nombre: String,
     roles: Vec<String>,
     desde: String,
+    #[serde(default)]
+    es_yo: bool,
 }
 
 #[derive(Deserialize)]
@@ -196,7 +198,13 @@ impl RepositorioGestion for ClienteAmplify {
         filas
             .into_iter()
             .map(|f| {
-                Ok(Miembro { usuario: UsuarioId::parse(&f.usuario_id)?, nombre: f.nombre, roles: roles_desde(&f.roles), desde: f.desde })
+                Ok(Miembro {
+                    usuario: UsuarioId::parse(&f.usuario_id)?,
+                    nombre: f.nombre,
+                    roles: roles_desde(&f.roles),
+                    desde: f.desde,
+                    es_yo: f.es_yo,
+                })
             })
             .collect()
     }

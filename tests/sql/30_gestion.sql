@@ -109,7 +109,7 @@ begin
          'se le quitó el rol docente';
 end $$;
 select pruebas.espera_error($q$select public.asignar_rol((select id from public.tenants where slug='cartec'), 'docente-otra', 'admin')$q$, 'NO_EXISTE');
-select pruebas.espera_error($q$select public.quitar_rol((select id from public.tenants where slug='cartec'), 'admin-cartec', 'admin')$q$, 'ULTIMO_ADMIN');
+select pruebas.espera_error($q$select public.quitar_rol((select id from public.tenants where slug='cartec'), 'admin-cartec', 'admin')$q$, 'ADMIN_PROPIO');  -- quitarse el propio nunca (ver 60_admins.sql)
 select pruebas.espera_error($q$select public.asignar_rol((select id from public.tenants where slug='cartec'), 'alumno-a', 'superusuario')$q$, 'membresias_rol_fkey');
 
 reset role;

@@ -269,11 +269,14 @@ class NotaAlumno {
 class Miembro {
   final String usuarioId, nombre, desde;
   final List<String> roles;
+  /// Es quien mira la lista: no puede quitarse su propio admin.
+  final bool esYo;
   Miembro.fromJson(Map<String, dynamic> j)
       : usuarioId = j['usuario_id'] as String,
         nombre = j['nombre'] as String,
         roles = (j['roles'] as List).cast<String>(),
-        desde = j['desde'] as String;
+        desde = j['desde'] as String,
+        esYo = (j['es_yo'] as bool?) ?? false;
 }
 
 class FilaReporte {
