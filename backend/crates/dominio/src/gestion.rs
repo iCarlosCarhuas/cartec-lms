@@ -8,6 +8,7 @@ use std::str::FromStr;
 
 use crate::catalogo::{EstadoCurso, TipoLeccion};
 use crate::ids::{CursoId, ModuloId, TenantId};
+use crate::video::VideoExterno;
 use crate::{ErrorDominio, Resultado};
 
 // ----------------------------------------------------------------------
@@ -172,42 +173,13 @@ impl NuevoModulo {
     }
 }
 
-/// Dominios de video permitidos: los mismos del CHECK de la base. Un
-/// docente no puede incrustar una página cualquiera (OWASP A03/A10).
-const PREFIJOS_VIDEO: [&str; 3] = ["https://www.youtube.com/embed/", "https://youtu.be/", "https://player.vimeo.com/video/"];
-
-pub fn url_video_valida(url: &str) -> bool {
-    PREFIJOS_VIDEO.iter().any(|p| {
-        url.strip_prefix(p).is_some_and(|resto| {
-            (1..=200).contains(&resto.len()) && resto.chars().all(|c| c.is_ascii_alphanumeric() || "_?=&/-".contains(c))
-        })
-    })
-}
-
-/// Convierte un enlace común de YouTube ("watch?v=") al formato embebible.
-/// Así el docente puede pegar el enlace que copia del navegador.
-pub fn normalizar_url_video(url: &str) -> String {
-    let u = url.trim();
-    if let Some(resto) = u.strip_prefix("https://www.youtube.com/watch?v=").or_else(|| u.strip_prefix("https://youtube.com/watch?v=")) {
-        let id: String = resto.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
-        return format!("https://www.youtube.com/embed/{id}");
-    }
-    if let Some(resto) = u.strip_prefix("https://vimeo.com/") {
-        let id: String = resto.chars().take_while(char::is_ascii_digit).collect();
-        if !id.is_empty() {
-            return format!("https://player.vimeo.com/video/{id}");
-        }
-    }
-    u.to_owned()
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct NuevaLeccion {
     pub titulo: String,
     pub tipo: TipoLeccion,
     pub duracion_min: Option<u16>,
     pub cuerpo: String,
-    pub url_video: Option<String>,
+    pub video: Option<VideoExterno>,
 }
 
 impl NuevaLeccion {
@@ -225,18 +197,15 @@ impl NuevaLeccion {
         if cuerpo.chars().count() > 100_000 {
             return Err(ErrorDominio::validacion("el contenido admite hasta 100 000 caracteres"));
         }
-        let url_video = url_video.map(normalizar_url_video).filter(|u| !u.is_empty());
-        match (&url_video, tipo) {
-            (Some(u), _) if !url_video_valida(u) => {
-                return Err(ErrorDominio::validacion("el video debe ser un enlace de YouTube o Vimeo"));
-            }
-            (None, TipoLeccion::Video) => return Err(ErrorDominio::validacion("una lección de video necesita su enlace")),
-            _ => {}
+        // El enlace se convierte en (proveedor, id); el enlace en sí no se guarda.
+        let video = url_video.map(str::trim).filter(|u| !u.is_empty()).map(VideoExterno::desde_enlace).transpose()?;
+        if video.is_none() && tipo == TipoLeccion::Video {
+            return Err(ErrorDominio::validacion("una lección de video necesita su enlace"));
         }
         if tipo == TipoLeccion::Texto && cuerpo.trim().is_empty() {
             return Err(ErrorDominio::validacion("una lección de texto necesita contenido"));
         }
-        Ok(Self { titulo, tipo, duracion_min, cuerpo: cuerpo.to_owned(), url_video })
+        Ok(Self { titulo, tipo, duracion_min, cuerpo: cuerpo.to_owned(), video })
     }
 }
 
@@ -337,21 +306,12 @@ mod tests {
     }
 
     #[test]
-    fn videos_permitidos_y_normalizados() {
-        assert!(url_video_valida("https://www.youtube.com/embed/abc_12-3"));
-        assert!(!url_video_valida("https://evil.example/embed/abc"));
-        assert!(!url_video_valida("https://www.youtube.com/embed/<script>"));
-        assert_eq!(normalizar_url_video("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10"), "https://www.youtube.com/embed/dQw4w9WgXcQ");
-        assert_eq!(normalizar_url_video("https://vimeo.com/76979871"), "https://player.vimeo.com/video/76979871");
-    }
-
-    #[test]
     fn leccion_valida_segun_tipo() {
         assert!(NuevaLeccion::parse("Intro", "video", Some(5), "", None).is_err());
         assert!(NuevaLeccion::parse("Intro", "texto", None, "  ", None).is_err());
         assert!(NuevaLeccion::parse("Intro", "archivo", None, "x", None).is_err());
-        let l = NuevaLeccion::parse(" Intro ", "video", Some(5), "", Some("https://youtube.com/watch?v=abc")).unwrap();
-        assert_eq!(l.url_video.as_deref(), Some("https://www.youtube.com/embed/abc"));
+        let l = NuevaLeccion::parse(" Intro ", "video", Some(5), "", Some("https://youtube.com/watch?v=dQw4w9WgXcQ")).unwrap();
+        assert_eq!(l.video.map(|v| v.to_string()).as_deref(), Some("youtube:dQw4w9WgXcQ"));
         assert_eq!(l.titulo, "Intro");
     }
 

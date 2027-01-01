@@ -287,3 +287,17 @@ async fn materiales_validan_antes_de_tocar_la_base() {
     .await;
     assert_eq!(e, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn leccion_con_codigo_iframe_se_rechaza_antes_del_backend() {
+    let req = Request::post("/v1/modulos/00000000-0000-0000-0000-000000000001/lecciones")
+        .header("content-type", "application/json")
+        .header("authorization", "Bearer jwt")
+        .body(Body::from(
+            r#"{"titulo":"Clase","tipo":"video","url_video":"<iframe src=\"https://www.youtube.com/embed/dQw4w9WgXcQ\"></iframe>"}"#,
+        ))
+        .unwrap();
+    let (e, _, c) = llamar(req).await;
+    assert_eq!(e, StatusCode::BAD_REQUEST);
+    assert!(c["mensaje"].as_str().unwrap().contains("iframe"));
+}

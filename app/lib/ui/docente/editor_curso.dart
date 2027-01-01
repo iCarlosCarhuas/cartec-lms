@@ -354,11 +354,7 @@ class _DialogoLeccionState extends State<DialogoLeccion> {
     super.dispose();
   }
 
-  static bool _videoValido(String url) {
-    final u = Uri.tryParse(url.trim());
-    if (u == null || u.scheme != 'https') return false;
-    return {'www.youtube.com', 'youtube.com', 'youtu.be', 'vimeo.com', 'player.vimeo.com'}.contains(u.host);
-  }
+  static bool _videoValido(String url) => VideoExterno.desdeEnlace(url) != null;
 
   Future<void> _guardar() async {
     if (!_form.currentState!.validate()) return;
@@ -444,9 +440,14 @@ class _DialogoLeccionState extends State<DialogoLeccion> {
                       decoration: const InputDecoration(
                         labelText: 'Enlace del video',
                         hintText: 'https://www.youtube.com/watch?v=...',
-                        helperText: 'Pega el enlace de YouTube o Vimeo tal como lo copias del navegador.',
+                        helperText: 'Pega el enlace de YouTube o Vimeo (el de la barra o el de "Compartir"), no el código <iframe>.',
+                        helperMaxLines: 2,
                       ),
-                      validator: (v) => _videoValido(v ?? '') ? null : 'Usa un enlace https de YouTube o Vimeo',
+                      validator: (v) => (v ?? '').toLowerCase().contains('iframe')
+                          ? 'Pega solo el enlace del video, no el código para insertar.'
+                          : _videoValido(v ?? '')
+                              ? null
+                              : 'Usa un enlace de un video de YouTube o Vimeo',
                     ),
                   ],
                   const SizedBox(height: Espacio.l),

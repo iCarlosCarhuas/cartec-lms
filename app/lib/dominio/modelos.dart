@@ -1,6 +1,10 @@
 // Modelos de la app. Son el "dominio" del cliente: la UI solo conoce
 // estas clases, nunca el JSON crudo ni la URL de la API.
 
+import 'video.dart';
+
+export 'video.dart' show VideoExterno;
+
 class Institucion {
   final String id, slug, nombre;
   final bool registroAbierto;
@@ -91,11 +95,11 @@ class DetalleCurso {
 
 class ContenidoLeccion {
   final String cuerpo;
-  final String? urlVideo;
+  final VideoExterno? video;
   final bool tieneArchivo;
   ContenidoLeccion.fromJson(Map<String, dynamic> j)
       : cuerpo = j['cuerpo'] as String,
-        urlVideo = j['url_video'] as String?,
+        video = VideoExterno.fromJson(j['video']),
         tieneArchivo = j['tiene_archivo'] as bool;
 }
 

@@ -23,7 +23,7 @@ begin
   assert (select orden from public.modulos where id = v_mod) = 1, 'primer módulo con orden 1';
   v_mod2 := public.crear_modulo(v_curso, 'Refracción');
   assert (select orden from public.modulos where id = v_mod2) = 2, 'segundo módulo con orden 2';
-  v_lec := public.crear_leccion(v_mod, 'Ley de la reflexión', 'texto', 10, '# Ángulos iguales', null);
+  v_lec := public.crear_leccion(v_mod, 'Ley de la reflexión', 'texto', 10, '# Ángulos iguales', null, null);
   assert (select cuerpo from public.contenidos_leccion where leccion_id = v_lec) = '# Ángulos iguales', 'lección con contenido';
   v_eval := public.crear_evaluacion(v_curso, null, 'Examen final de óptica', 60, 3,
     '[{"enunciado":"¿El ángulo de incidencia es igual al de reflexión?","opciones":[{"texto":"Sí","correcta":true},{"texto":"No"}]},
@@ -47,9 +47,23 @@ select pruebas.espera_error($q$select public.crear_evaluacion((select valor::uui
 do $$ begin
   assert (select count(*) from public.evaluaciones where titulo in ('Mala', 'Una sola opción')) = 0, 'rollback completo';
 end $$;
--- Video solo de dominios permitidos (la regla de la tabla sigue mandando)
+-- Videos externos: solo proveedor + ID con la forma correcta (migración 9)
 select pruebas.espera_error($q$select public.crear_leccion((select valor::uuid from pruebas.memo where clave='modulo_optica'),
-  'Video raro', 'video', 5, '', 'https://sitio-malo.example/video')$q$, 'contenidos_leccion_url_video_check');
+  'Video raro', 'video', 5, '', 'youtube', '<iframe src=x>')$q$, 'contenidos_video_id_valido');
+select pruebas.espera_error($q$select public.crear_leccion((select valor::uuid from pruebas.memo where clave='modulo_optica'),
+  'Vimeo raro', 'video', 5, '', 'vimeo', 'abc')$q$, 'contenidos_video_id_valido');
+select pruebas.espera_error($q$select public.crear_leccion((select valor::uuid from pruebas.memo where clave='modulo_optica'),
+  'Otro sitio', 'video', 5, '', 'dailymotion', 'x7tgad0')$q$, 'check');
+select pruebas.espera_error($q$select public.crear_leccion((select valor::uuid from pruebas.memo where clave='modulo_optica'),
+  'Sin video', 'video', 5, '', null, null)$q$, 'VIDEO_REQUERIDO');
+do $$
+declare v_lec uuid;
+begin
+  v_lec := public.crear_leccion((select valor::uuid from pruebas.memo where clave='modulo_optica'),
+    'Refracción en video', 'video', 7, '', 'youtube', 'dQw4w9WgXcQ');
+  assert (select video_proveedor || ':' || video_id from public.contenidos_leccion where leccion_id = v_lec)
+         = 'youtube:dQw4w9WgXcQ', 'se guarda solo proveedor e ID';
+end $$;
 
 -- Notas: el docente ve a sus alumnos
 do $$ begin

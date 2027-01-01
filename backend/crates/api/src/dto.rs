@@ -82,6 +82,7 @@ pub struct NuevaLeccionIn {
     pub duracion_min: Option<u16>,
     #[serde(default)]
     pub cuerpo: String,
+    /// El enlace que pega el docente; se convierte en (proveedor, id).
     pub url_video: Option<String>,
 }
 
@@ -276,9 +277,16 @@ impl From<DetalleCurso> for DetalleOut {
 }
 
 #[derive(Serialize)]
+pub struct VideoOut {
+    pub proveedor: &'static str,
+    pub id: String,
+}
+
+#[derive(Serialize)]
 pub struct ContenidoOut {
     pub cuerpo: String,
-    pub url_video: Option<String>,
+    /// Solo qué video es. La app arma el reproductor con dominios fijos.
+    pub video: Option<VideoOut>,
     /// La clave del archivo NO se expone; cuando exista el adaptador de
     /// almacenamiento, aquí irá una URL firmada que caduca.
     pub tiene_archivo: bool,
@@ -286,7 +294,11 @@ pub struct ContenidoOut {
 
 impl From<ContenidoLeccion> for ContenidoOut {
     fn from(c: ContenidoLeccion) -> Self {
-        Self { cuerpo: c.cuerpo, url_video: c.url_video, tiene_archivo: c.recurso_clave.is_some() }
+        Self {
+            cuerpo: c.cuerpo,
+            video: c.video.map(|v| VideoOut { proveedor: v.proveedor().como_texto(), id: v.id().to_owned() }),
+            tiene_archivo: c.recurso_clave.is_some(),
+        }
     }
 }
 

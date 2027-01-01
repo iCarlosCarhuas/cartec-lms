@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
 import '../../dominio/modelos.dart';
@@ -8,6 +7,7 @@ import '../../tema/tema_cartec.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 import '../comunes/texto_leccion.dart';
+import '../comunes/video_incrustado.dart';
 import '../publico/curso.dart' show duracion, iconoLeccion;
 
 /// Una lección: contenido, botón de completar y navegación anterior/siguiente.
@@ -53,20 +53,6 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
     }
   }
 
-  Future<void> _abrirVideo(String url) async {
-    final uri = Uri.parse(url);
-    // Solo abrimos los dominios permitidos (la base ya lo exige; aquí lo
-    // revisamos otra vez porque abrir enlaces es una acción sensible).
-    const permitidos = {'www.youtube.com', 'youtu.be', 'player.vimeo.com'};
-    if (uri.scheme != 'https' || !permitidos.contains(uri.host)) {
-      avisar(context, 'Este enlace de video no es válido.');
-      return;
-    }
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-      avisar(context, 'No pudimos abrir el video.');
-    }
-  }
-
   @override
   Widget build(BuildContext context) => VistaAsincrona<_Datos>(
         cargar: _cargar,
@@ -106,8 +92,8 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
                   ]),
                 ],
                 const SizedBox(height: Espacio.xl),
-                if (d.contenido.urlVideo != null) ...[
-                  _TarjetaVideo(onTap: () => _abrirVideo(d.contenido.urlVideo!)),
+                if (d.contenido.video case final video?) ...[
+                  VideoIncrustado(video: video),
                   const SizedBox(height: Espacio.xl),
                 ],
                 if (d.contenido.cuerpo.trim().isNotEmpty)
@@ -145,39 +131,6 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
             Expanded(child: cuerpo),
           ]);
         },
-      );
-}
-
-class _TarjetaVideo extends StatelessWidget {
-  const _TarjetaVideo({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Ver el video de la lección',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: const LinearGradient(colors: [ColoresCartec.azulMarino, ColoresCartec.azulProfundo]),
-              ),
-              child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                CircleAvatar(
-                  radius: 36,
-                  backgroundColor: ColoresCartec.dorado,
-                  child: Icon(Icons.play_arrow_rounded, size: 44, color: ColoresCartec.azulMarino),
-                ),
-                SizedBox(height: Espacio.l),
-                Text('Ver el video', style: TextStyle(color: ColoresCartec.crema, fontWeight: FontWeight.w800, fontSize: 18)),
-                Text('Se abre en YouTube o Vimeo', style: TextStyle(color: ColoresCartec.doradoClaro)),
-              ]),
-            ),
-          ),
-        ),
       );
 }
 

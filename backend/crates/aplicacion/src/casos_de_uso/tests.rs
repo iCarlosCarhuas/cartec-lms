@@ -126,7 +126,7 @@ impl RepositorioAprendizaje for Falso {
         Ok(InscripcionId(Uuid::new_v4()))
     }
     async fn contenido(&self, _c: &Contexto, _l: LeccionId) -> Resultado<ContenidoLeccion> {
-        Ok(ContenidoLeccion { cuerpo: "#".into(), url_video: None, recurso_clave: None })
+        Ok(ContenidoLeccion { cuerpo: "#".into(), video: None, recurso_clave: None })
     }
     async fn completar(&self, _c: &Contexto, _l: LeccionId) -> Resultado<bool> {
         Ok(true)
@@ -310,7 +310,7 @@ impl RepositorioGestion for FalsoGestion {
         Ok(())
     }
     async fn crear_leccion(&self, _ctx: &Contexto, _m: ModuloId, n: &NuevaLeccion) -> Resultado<LeccionId> {
-        self.reg.anotar(format!("crear_leccion:{}", n.url_video.clone().unwrap_or_default()));
+        self.reg.anotar(format!("crear_leccion:{}", n.video.as_ref().map(|v| v.to_string()).unwrap_or_default()));
         Ok(LeccionId(Uuid::nil()))
     }
     async fn eliminar_leccion(&self, _ctx: &Contexto, _l: LeccionId) -> Resultado<()> {
@@ -366,12 +366,20 @@ async fn gestion_exige_sesion_y_valida_antes_de_ir_a_la_red() {
 }
 
 #[tokio::test]
-async fn leccion_normaliza_el_enlace_de_youtube() {
+async fn leccion_guarda_solo_proveedor_e_id_del_video() {
     let (l, reg) = lms_con_roles(vec![Rol::Docente]);
-    l.crear_leccion(&ctx(), ModuloId(Uuid::nil()), "Caída libre", "video", Some(8), "", Some("https://www.youtube.com/watch?v=abc123"))
-        .await
-        .unwrap();
-    assert!(reg.vistas().contains(&"crear_leccion:https://www.youtube.com/embed/abc123".to_string()));
+    l.crear_leccion(
+        &ctx(),
+        ModuloId(Uuid::nil()),
+        "Caída libre",
+        "video",
+        Some(8),
+        "",
+        Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s"),
+    )
+    .await
+    .unwrap();
+    assert!(reg.vistas().contains(&"crear_leccion:youtube:dQw4w9WgXcQ".to_string()));
 }
 
 #[tokio::test]

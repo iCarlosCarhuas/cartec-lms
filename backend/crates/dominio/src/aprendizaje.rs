@@ -43,7 +43,7 @@ pub struct CursoEnProgreso {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContenidoLeccion {
     pub cuerpo: String,
-    pub url_video: Option<String>,
+    pub video: Option<crate::video::VideoExterno>,
     pub recurso_clave: Option<String>,
 }
 

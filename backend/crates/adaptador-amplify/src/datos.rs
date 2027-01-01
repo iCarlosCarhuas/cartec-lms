@@ -25,6 +25,7 @@ use dominio::identidad::NombrePersona;
 use dominio::ids::*;
 use dominio::institucion::{Institucion, Slug};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
+use dominio::video::VideoExterno;
 use dominio::{ErrorDominio, Resultado};
 
 use crate::cliente::ClienteAmplify;
@@ -139,7 +140,8 @@ struct FilaAvance {
 #[derive(Deserialize)]
 struct FilaContenido {
     cuerpo: String,
-    url_video: Option<String>,
+    video_proveedor: Option<String>,
+    video_id: Option<String>,
     recurso_clave: Option<String>,
 }
 
@@ -416,12 +418,19 @@ impl RepositorioAprendizaje for ClienteAmplify {
             .leer(
                 ctx,
                 "contenidos_leccion",
-                &[("select", "cuerpo,url_video,recurso_clave".into()), ("leccion_id", format!("eq.{leccion}"))],
+                &[("select", "cuerpo,video_proveedor,video_id,recurso_clave".into()), ("leccion_id", format!("eq.{leccion}"))],
             )
             .await?;
         // RLS devuelve 0 filas si no estás inscrito: lo decimos con claridad.
         let f = filas.into_iter().next().ok_or(ErrorDominio::Regla(dominio::ReglaIncumplida::NoInscrito))?;
-        Ok(ContenidoLeccion { cuerpo: f.cuerpo, url_video: f.url_video, recurso_clave: f.recurso_clave })
+        // La base ya validó el par; lo revalidamos: un dato raro no llega a la app.
+        let video = match (f.video_proveedor.as_deref(), f.video_id.as_deref()) {
+            (Some(p), Some(id)) => Some(
+                VideoExterno::desde_partes(p, id).map_err(|_| ErrorDominio::NoDisponible(format!("video guardado inválido {p}:{id}")))?,
+            ),
+            _ => None,
+        };
+        Ok(ContenidoLeccion { cuerpo: f.cuerpo, video, recurso_clave: f.recurso_clave })
     }
 
     async fn completar(&self, ctx: &Contexto, leccion: LeccionId) -> Resultado<bool> {

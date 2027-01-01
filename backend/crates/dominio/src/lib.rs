@@ -14,5 +14,6 @@ pub mod ids;
 pub mod institucion;
 pub mod materiales;
 pub mod reportes;
+pub mod video;
 
 pub use errores::{ErrorDominio, ReglaIncumplida, Resultado};

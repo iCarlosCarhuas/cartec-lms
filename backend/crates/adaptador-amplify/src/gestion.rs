@@ -123,7 +123,8 @@ impl RepositorioGestion for ClienteAmplify {
                     "p_tipo": n.tipo.como_texto(),
                     "p_duracion_min": n.duracion_min,
                     "p_cuerpo": n.cuerpo,
-                    "p_url_video": n.url_video,
+                    "p_video_proveedor": n.video.as_ref().map(|v| v.proveedor().como_texto()),
+                    "p_video_id": n.video.as_ref().map(|v| v.id()),
                 }),
             )
             .await?;
