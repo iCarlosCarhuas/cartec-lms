@@ -26,6 +26,10 @@ impl ConfigAmplify {
     pub fn desde_entorno() -> Result<Self, String> {
         let url = std::env::var("AMPLIFY_BACKEND_URL").map_err(|_| "falta AMPLIFY_BACKEND_URL")?;
         let clave = std::env::var("AMPLIFY_BACKEND_PUBLISHABLE_KEY").map_err(|_| "falta AMPLIFY_BACKEND_PUBLISHABLE_KEY")?;
+        // "null" es lo que deja jq cuando backend info no trajo la clave.
+        if clave.trim().is_empty() || clave.trim() == "null" {
+            return Err("AMPLIFY_BACKEND_PUBLISHABLE_KEY está vacía".into());
+        }
         let mut backend_url = Url::parse(&url).map_err(|e| format!("AMPLIFY_BACKEND_URL inválida: {e}"))?;
         if backend_url.scheme() != "https" && backend_url.host_str() != Some("localhost") && backend_url.host_str() != Some("127.0.0.1") {
             return Err("AMPLIFY_BACKEND_URL debe usar https fuera de localhost".into());

@@ -12,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use aplicacion::puertos::{ProveedorIdentidad, RepositorioCatalogo, RepositorioEvaluaciones};
 use aplicacion::Contexto;
 use dominio::evaluacion::RespuestasEnviadas;
-use dominio::identidad::{Credenciales, TokenAcceso};
+use dominio::identidad::{Credenciales, NombrePersona, TokenAcceso};
 use dominio::ids::*;
 use dominio::{ErrorDominio, ReglaIncumplida};
 
@@ -125,6 +125,24 @@ async fn contrasena_mala_es_credencial_invalida() {
     let c = cliente(&s).await;
     let e = c.ingresar(&Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap()).await.unwrap_err();
     assert_eq!(e, ErrorDominio::CredencialesInvalidas);
+}
+
+/// Lo que pasó en preview el 1 ene: Auth rechazó el registro (401) porque
+/// la API no tenía la clave pública. No debe verse como "inicia sesión".
+#[tokio::test]
+async fn registro_rechazado_por_auth_es_falla_de_configuracion() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/auth/sign-up/email"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({"code": "invalid_credential"})))
+        .mount(&s)
+        .await;
+    let c = cliente(&s).await;
+    let e = c
+        .registrar(&Credenciales::parse("ana@cartec.pe", "clave-muy-larga").unwrap(), &NombrePersona::parse("Ana Pérez").unwrap())
+        .await
+        .unwrap_err();
+    assert!(matches!(e, ErrorDominio::NoDisponible(_)), "{e:?}");
 }
 
 #[tokio::test]

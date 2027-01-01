@@ -12,7 +12,7 @@ Todo se corre en **tu computadora**, con **tus** credenciales. Nunca pegues clav
 | 2 | Backend de Amplify (uno por entorno: `preview`, `production`) | PostgreSQL 17 serverless + Auth + Data API. Al desplegar aplica `migrations/` en orden | primer `aws amplifygen3 deploy` |
 | 3 | Pila CloudFormation `cartec-lms-api-<entorno>` | Lambda `cartec-lms-api-<entorno>` (Rust, arm64) + Function URL + rol `cartec-lms-api-<entorno>-lambda` solo con permiso de logs + grupo de logs (30 días) | `sam deploy` |
 | 4 | Bucket S3 de SAM | Guarda el zip de la Lambda | `sam deploy --resolve-s3` (automático) |
-| 5 | Datos de ejemplo (solo `preview`, opcional) | Cursos de Ciencia, Matemática y Física marcados `[datos de ejemplo]` | `aws amplifygen3 backend seed` |
+| 5 | Datos de ejemplo (solo `preview`, opcional) | Cursos de Ciencia, Matemática y Física marcados `[datos de ejemplo]` | `aws amplifygen3 backend seed --app cartec-lms` |
 
 La Lambda **no** recibe permisos sobre la base: habla con el Data API usando el token de cada usuario, y la base decide con RLS.
 
@@ -73,18 +73,20 @@ Comprueba:
 ```bash
 curl https://<tu-function-url>/salud                         # {"ok":true}
 curl https://<tu-function-url>/v1/instituciones/cartec/cursos
-aws amplifygen3 migration list --env preview                   # las 6 migraciones "applied"
-aws amplifygen3 db lint --env preview --level error            # sin errores de RLS
+aws amplifygen3 migration list --app cartec-lms --env preview                   # las 6 migraciones "applied"
+aws amplifygen3 db lint --app cartec-lms --env preview --level error            # sin errores de RLS
 ```
 
 ## 3. Darte rol de admin (y docente)
+
+Los comandos de `aws amplifygen3` necesitan saber de qué app hablas. Por eso todos llevan `--app cartec-lms`; sin eso toman el nombre de la carpeta donde estás (en CloudShell sale `App with name 'cloudshell-user' not found`). También sirven si los corres desde `~/cartec`, donde está el `amplify.jsonc` de la app.
 
 Primero crea tu cuenta desde la app (botón *Entrar al aula* → *Crear cuenta*). Luego:
 
 ```bash
 CORREO=tu-correo@ejemplo.com
-id=$(aws amplifygen3 backend user get --env preview --email "$CORREO" --query Id --output text)
-aws amplifygen3 db query "insert into public.membresias (tenant_id, usuario_id, rol)
+id=$(aws amplifygen3 backend user get --app cartec-lms --env preview --email "$CORREO" --query Id --output text)
+aws amplifygen3 db query --app cartec-lms "insert into public.membresias (tenant_id, usuario_id, rol)
   select t.id, '$id', r from public.tenants t, unnest(array['admin','docente']) r
   where t.slug = 'cartec' on conflict do nothing" --env preview
 ```
@@ -117,7 +119,7 @@ Costos de referencia (Ohio, precios públicos de AWS a dic. 2026): S3 0,023 USD 
 
 ## Costos y "sueño" del backend
 
-- El backend duerme tras 5 minutos sin tráfico y despierta en segundos. En el plan gratuito, si nadie lo usa en 7 días se **pausa**: `aws amplifygen3 backend resume --env preview`.
+- El backend duerme tras 5 minutos sin tráfico y despierta en segundos. En el plan gratuito, si nadie lo usa en 7 días se **pausa**: `aws amplifygen3 backend resume --app cartec-lms --env preview`.
 - Lambda arm64 con 256 MB: dentro de la capa gratuita para el tráfico de una academia.
 - Para borrar todo (irreversible): `aws amplifygen3 app delete --app cartec-lms --yes` y `sam delete --stack-name cartec-lms-api-preview`.
 

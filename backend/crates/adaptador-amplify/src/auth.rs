@@ -91,6 +91,14 @@ impl ProveedorIdentidad for ClienteAmplify {
         let estado = resp.status();
         if !estado.is_success() {
             let cuerpo = resp.text().await.unwrap_or_default();
+            // Un 401/403 al REGISTRARSE no es culpa de la persona: es la
+            // configuración (clave pública u Origin). Va al log como falla.
+            if estado == StatusCode::UNAUTHORIZED || estado == StatusCode::FORBIDDEN {
+                return Err(ErrorDominio::NoDisponible(format!(
+                    "sign-up respondió {estado}: {}",
+                    cuerpo.chars().take(300).collect::<String>()
+                )));
+            }
             if cuerpo.contains("USER_ALREADY_EXISTS") || cuerpo.to_lowercase().contains("already exists") {
                 return Err(ErrorDominio::Conflicto("ese correo ya tiene una cuenta: ingresa con él".into()));
             }

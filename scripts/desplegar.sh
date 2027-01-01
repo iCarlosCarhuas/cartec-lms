@@ -91,13 +91,17 @@ if [ "$ENTORNO" = preview ]; then
   else
     read -r -p "¿Cargar los cursos de EJEMPLO (seed.sql) en preview? [s/N] " sem || sem=N
   fi
-  [ "${sem:-N}" = s ] && aws amplifygen3 backend seed --env preview
+  [ "${sem:-N}" = s ] && aws amplifygen3 backend seed --app cartec-lms --env preview
 fi
 
 echo "==> 2/5 Datos del backend ($ENTORNO)"
-INFO="$(aws amplifygen3 backend info --env "$ENTORNO" --output json)"
-BACKEND_URL="$(jq -r '.BackendUrl' <<<"$INFO")"
-CLAVE="$(jq -r '.PublishableKey' <<<"$INFO")"
+INFO="$(aws amplifygen3 backend info --app cartec-lms --env "$ENTORNO" --output json)"
+BACKEND_URL="$(jq -r '.BackendUrl // empty' <<<"$INFO")"
+CLAVE="$(jq -r '.PublishableKey // empty' <<<"$INFO")"
+# Sin estos dos datos la API no puede hablar con Auth ni con la base: mejor
+# detenerse aquí que desplegar una API que responde "inicia sesión" a todo.
+case "$BACKEND_URL" in https://*) ;; *) echo "backend info no devolvió BackendUrl"; exit 1 ;; esac
+case "$CLAVE" in ""|null) echo "backend info no devolvió la clave pública (PublishableKey). ¿Falta amplifygen3:ListAliases en el rol?"; exit 1 ;; esac
 
 # Materiales: si existe la pila cartec-lms-almacen-<entorno> (la creas una vez,
 # ver docs/GUIA_DESPLIEGUE.md), la API recibe el bucket y la llave de CloudFront.
