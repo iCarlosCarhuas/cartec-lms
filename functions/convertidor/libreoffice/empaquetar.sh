@@ -73,14 +73,24 @@ mkdir -p lo/libs
 LAMBDA=public.ecr.aws/lambda/python:3.12-arm64
 AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023
 faltantes () {
+  # La imagen de Lambda no trae find ni (quizá) ldd: se recorre con globstar
+  # de bash y se pregunta al cargador dinámico directamente.
   docker run --rm --platform linux/arm64 --entrypoint /bin/bash -v "$PWD/lo:/tmp/lo" "$LAMBDA" -c '
+    set -euo pipefail; shopt -s globstar nullglob
     export LD_LIBRARY_PATH=/tmp/lo/libs
-    find /tmp/lo/office/program -name "*.so*" -o -name "soffice.bin" -o -name "oosplash" | while read -r f; do
-      ldd "$f" 2>/dev/null | awk "/not found/ {print \$1}"
+    CARGADOR=""
+    for c in /lib/ld-linux-aarch64.so.1 /lib64/ld-linux-aarch64.so.1 /usr/lib64/ld-linux-aarch64.so.1; do
+      [ -x "$c" ] && { CARGADOR="$c"; break; }
+    done
+    [ -n "$CARGADOR" ] || { echo "ERROR_SIN_CARGADOR"; exit 0; }
+    for f in /tmp/lo/office/program/**/*.so* /tmp/lo/office/program/soffice.bin /tmp/lo/office/program/oosplash; do
+      [ -f "$f" ] || continue
+      "$CARGADOR" --list "$f" 2>/dev/null | awk "/not found/ {print \$1}" || true
     done | sort -u'
 }
 for vuelta in 1 2 3 4; do
   FALTAN="$(faltantes)"
+  [ "$FALTAN" = "ERROR_SIN_CARGADOR" ] && { echo "la imagen de Lambda no tiene el cargador dinámico esperado" >&2; exit 1; }
   [ -z "$FALTAN" ] && break
   echo "    Vuelta $vuelta, faltan: $(echo $FALTAN)"
   docker run --rm --platform linux/arm64 -v "$PWD/lo:/lo" -e FALTAN="$FALTAN" "$AL2023" bash -ec '
@@ -115,12 +125,14 @@ docker run --rm --platform linux/arm64 --entrypoint /bin/bash -v "$PWD/lo:/tmp/l
   $S --convert-to pptx prueba.fodp >/dev/null
   $S --convert-to pdf texto.docx >/dev/null
   $S --convert-to pdf prueba.pptx >/dev/null
-  for f in texto.pdf prueba.pdf; do
-    [ -s "$f" ] || { echo "no salió $f"; exit 1; }
-    head -c 5 "$f" | grep -q "%PDF-" || { echo "$f no es un PDF"; exit 1; }
-  done
-  echo "    Prueba en la imagen de Lambda: docx y pptx pasaron a PDF"
+  true
 '
+# La revisión va aquí afuera: la imagen de Lambda trae pocas herramientas.
+for f in prueba/texto.pdf prueba/prueba.pdf; do
+  [ -s "$f" ] || { echo "no salió $f" >&2; exit 1; }
+  head -c 5 "$f" | grep -q "%PDF-" || { echo "$f no es un PDF" >&2; exit 1; }
+done
+echo "    Prueba en la imagen de Lambda: docx y pptx pasaron a PDF"
 
 echo "$LO_VERSION" > lo/VERSION
 tar -cf - lo | xz -T0 -9 > "$SALIDA"
