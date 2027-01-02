@@ -22,6 +22,9 @@ ENTORNO="${1:-preview}"
 REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-2}}"
 export AWS_REGION="$REGION"
 INSTITUCION="${INSTITUCION:-cartec}"
+# Versión de la web: el commit (en GitHub Actions) o la hora, si no hay git.
+VERSION_APP="${GITHUB_SHA:-$(git rev-parse --short=12 HEAD 2>/dev/null || date +%s)}"
+VERSION_APP="${VERSION_APP:0:12}"
 EN_CI="${CI:-false}"
 
 case "$ENTORNO" in
@@ -52,7 +55,11 @@ compilar_web () {
   #         para navegadores viejos. --no-web-resources-cdn: CanvasKit se sirve
   #         desde nuestro dominio, sin cargar nada de terceros.
   (cd app && flutter pub get >/dev/null && flutter build web --release --wasm --no-web-resources-cdn \
-     --dart-define=API_URL="$api_url" --dart-define=INSTITUCION="$INSTITUCION")
+     --dart-define=API_URL="$api_url" --dart-define=INSTITUCION="$INSTITUCION" \
+     --dart-define=VERSION_APP="$VERSION_APP")
+  # La app compara esta versión con la suya y se recarga si el celular
+  # guardó una vieja (ver app/lib/estado/actualizar_web.dart).
+  printf '%s\n' "$VERSION_APP" > app/build/web/version-app.txt
   poner_csp "$api_url"
   romper_cache
 }
