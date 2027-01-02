@@ -37,8 +37,8 @@ class SubidaCancelada implements Exception {
 }
 
 abstract class SubidorArchivos {
-  /// null si la persona cerró el selector sin elegir.
-  Future<ArchivoElegido?> elegir({required List<String> extensiones});
+  /// Uno o varios archivos; lista vacía si la persona cerró el selector.
+  Future<List<ArchivoElegido>> elegir({required List<String> extensiones});
 
   /// PUT de los bytes [inicio, fin) a `url`. Devuelve la ETag de S3.
   Future<String?> enviar(

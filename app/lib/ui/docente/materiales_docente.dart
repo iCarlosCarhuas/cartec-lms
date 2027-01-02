@@ -29,13 +29,13 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
   Key _clave = UniqueKey();
 
   Future<void> _subir() async {
-    final ok = await showDialog<bool>(
+    final n = await showDialog<int>(
       context: context,
       barrierDismissible: false, // no se cierra a mitad de una subida por un toque afuera
       builder: (_) => DialogoSubida(dep: widget.dep, cursoId: widget.cursoId, modulos: widget.modulos),
     );
-    if (ok == true) {
-      if (mounted) avisar(context, 'Material subido.', exito: true);
+    if (n != null && n > 0) {
+      if (mounted) avisar(context, n == 1 ? 'Material subido.' : 'Se subieron $n materiales.', exito: true);
       setState(() => _clave = UniqueKey());
     }
   }
@@ -100,7 +100,7 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
             FilledButton.icon(
               onPressed: _subir,
               icon: const Icon(Icons.upload_file),
-              label: const Text('Subir material'),
+              label: const Text('Subir materiales'),
             ),
           ]),
         ),
@@ -144,7 +144,10 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
       ]);
 }
 
-/// Diálogo de subida: elegir archivo, título y lección; barra de progreso.
+/// Subir uno o varios materiales de una vez. Cada archivo lleva su
+/// título (se propone desde el nombre) y todos van al mismo lugar.
+/// Se suben uno tras otro; si alguno falla, los demás siguen y el que
+/// falló queda marcado para reintentar.
 class DialogoSubida extends StatefulWidget {
   const DialogoSubida({super.key, required this.dep, required this.cursoId, required this.modulos});
   final Dependencias dep;
@@ -154,156 +157,252 @@ class DialogoSubida extends StatefulWidget {
   State<DialogoSubida> createState() => _DialogoSubidaState();
 }
 
+enum _EstadoArchivo { espera, subiendo, listo, error }
+
+class _Pendiente {
+  _Pendiente(this.archivo)
+      : titulo = TextEditingController(text: _tituloDesde(archivo.nombre)),
+        problema = problemaArchivo(archivo.nombre, archivo.tamano);
+  final ArchivoElegido archivo;
+  final TextEditingController titulo;
+  final String? problema; // tipo o tamaño no permitido: no se sube
+  _EstadoArchivo estado = _EstadoArchivo.espera;
+  int enviados = 0;
+  String? error;
+
+  static String _tituloDesde(String nombre) {
+    final punto = nombre.lastIndexOf('.');
+    return (punto > 0 ? nombre.substring(0, punto) : nombre).replaceAll(RegExp(r'[_-]+'), ' ').trim();
+  }
+}
+
 class _DialogoSubidaState extends State<DialogoSubida> {
-  final _titulo = TextEditingController();
-  ArchivoElegido? _archivo;
+  final List<_Pendiente> _archivos = [];
   /// null = todo el curso; 'm:<id>' = un módulo; 'l:<id>' = una lección.
   String? _donde;
   String? _error;
   SubidaMaterial? _subida;
-  int _enviados = 0;
+  bool _cancelado = false;
 
   bool get _subiendo => _subida != null;
+  Iterable<_Pendiente> get _porSubir =>
+      _archivos.where((p) => p.problema == null && (p.estado == _EstadoArchivo.espera || p.estado == _EstadoArchivo.error));
+  int get _subidos => _archivos.where((p) => p.estado == _EstadoArchivo.listo).length;
 
   @override
   void dispose() {
     _subida?.cancelar();
-    _titulo.dispose();
+    for (final p in _archivos) {
+      p.titulo.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _elegir() async {
     try {
-      final a = await widget.dep.subidor.elegir(extensiones: tiposPermitidos.keys.toList());
-      if (a == null) return;
+      final elegidos = await widget.dep.subidor.elegir(extensiones: tiposPermitidos.keys.toList());
+      if (elegidos.isEmpty) return;
       setState(() {
-        _archivo = a;
-        _error = problemaArchivo(a.nombre, a.tamano);
-        if (_titulo.text.trim().isEmpty) {
-          final punto = a.nombre.lastIndexOf('.');
-          _titulo.text = (punto > 0 ? a.nombre.substring(0, punto) : a.nombre).replaceAll(RegExp(r'[_-]+'), ' ');
-        }
+        _error = null;
+        final ya = {for (final p in _archivos) '${p.archivo.nombre}|${p.archivo.tamano}'};
+        _archivos.addAll([for (final a in elegidos) if (!ya.contains('${a.nombre}|${a.tamano}')) _Pendiente(a)]);
       });
     } on UnsupportedError catch (e) {
       setState(() => _error = e.message);
     }
   }
 
-  Future<void> _subir() async {
-    final a = _archivo;
-    if (a == null) return;
-    if (_titulo.text.trim().length < 2) {
-      setState(() => _error = 'Escribe un título de al menos 2 letras.');
-      return;
-    }
-    final subida = SubidaMaterial(widget.dep.repo, widget.dep.subidor);
-    setState(() {
-      _subida = subida;
-      _error = null;
-      _enviados = 0;
-    });
-    try {
-      await subida.subir(
-        cursoId: widget.cursoId,
-        archivo: a,
-        titulo: _titulo.text,
-        moduloId: _donde != null && _donde!.startsWith('m:') ? _donde!.substring(2) : null,
-        leccionId: _donde != null && _donde!.startsWith('l:') ? _donde!.substring(2) : null,
-        alProgreso: (n, _) {
-          if (mounted) setState(() => _enviados = n);
-        },
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on SubidaCancelada {
-      if (mounted) setState(() => _subida = null);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _subida = null;
-          _error = switch (e) {
-            ErrorLms(:final mensaje) => mensaje,
-            _ => 'No se pudo subir el archivo. Revisa tu conexión e intenta de nuevo.',
-          };
-        });
+  void _quitar(_Pendiente p) => setState(() {
+        _archivos.remove(p);
+        p.titulo.dispose();
+      });
+
+  Future<void> _subirTodos() async {
+    final lista = _porSubir.toList();
+    if (lista.isEmpty) return;
+    for (final p in lista) {
+      if (p.titulo.text.trim().length < 2) {
+        setState(() => _error = 'Cada archivo necesita un título de al menos 2 letras.');
+        return;
       }
     }
+    setState(() {
+      _error = null;
+      _cancelado = false;
+    });
+    final moduloId = _donde != null && _donde!.startsWith('m:') ? _donde!.substring(2) : null;
+    final leccionId = _donde != null && _donde!.startsWith('l:') ? _donde!.substring(2) : null;
+    for (final p in lista) {
+      if (_cancelado || !mounted) break;
+      final subida = SubidaMaterial(widget.dep.repo, widget.dep.subidor);
+      setState(() {
+        _subida = subida;
+        p
+          ..estado = _EstadoArchivo.subiendo
+          ..enviados = 0
+          ..error = null;
+      });
+      try {
+        await subida.subir(
+          cursoId: widget.cursoId,
+          archivo: p.archivo,
+          titulo: p.titulo.text,
+          moduloId: moduloId,
+          leccionId: leccionId,
+          alProgreso: (n, _) {
+            if (mounted) setState(() => p.enviados = n);
+          },
+        );
+        if (mounted) setState(() => p.estado = _EstadoArchivo.listo);
+      } on SubidaCancelada {
+        if (mounted) setState(() => p.estado = _EstadoArchivo.espera);
+        break;
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            p
+              ..estado = _EstadoArchivo.error
+              ..error = switch (e) {
+                ErrorLms(:final mensaje) => mensaje,
+                _ => 'No se pudo subir. Revisa tu conexión e intenta de nuevo.',
+              };
+          });
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() => _subida = null);
+    final fallaron = _archivos.where((p) => p.estado == _EstadoArchivo.error).length;
+    if (!_cancelado && fallaron == 0 && _porSubir.isEmpty && _subidos > 0) Navigator.of(context).pop(_subidos);
+  }
+
+  void _cancelar() {
+    _cancelado = true;
+    _subida?.cancelar();
+  }
+
+  Widget _fila(_Pendiente p) {
+    final a = p.archivo;
+    final fraccion = a.tamano == 0 ? 0.0 : (p.enviados / a.tamano).clamp(0.0, 1.0);
+    final (icono, color) = switch (p.estado) {
+      _EstadoArchivo.listo => (Icons.check_circle, ColoresCartec.exito),
+      _EstadoArchivo.error => (Icons.error_outline, ColoresCartec.error),
+      _EstadoArchivo.subiendo => (Icons.cloud_upload_outlined, ColoresCartec.doradoTexto),
+      _EstadoArchivo.espera => (Icons.insert_drive_file_outlined, ColoresCartec.gris),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Espacio.m),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(icono, color: color, size: 20),
+          const SizedBox(width: Espacio.s),
+          Expanded(
+            child: Text('${a.nombre} · ${formatoTamano(a.tamano)}',
+                overflow: TextOverflow.ellipsis, style: const TextStyle(color: ColoresCartec.gris, fontSize: 13)),
+          ),
+          if (!_subiendo && p.estado != _EstadoArchivo.listo)
+            IconButton(
+              tooltip: 'Quitar ${a.nombre}',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _quitar(p),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+        ]),
+        if (p.problema != null)
+          Text(p.problema!, style: const TextStyle(color: ColoresCartec.error, fontSize: 13))
+        else
+          TextField(
+            controller: p.titulo,
+            enabled: !_subiendo && p.estado != _EstadoArchivo.listo,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Título que verán los alumnos', counterText: '', isDense: true),
+          ),
+        if (p.estado == _EstadoArchivo.subiendo) ...[
+          const SizedBox(height: Espacio.xs),
+          Semantics(
+            label: 'Progreso de ${a.nombre}',
+            value: '${(fraccion * 100).round()} por ciento',
+            child: LinearProgressIndicator(value: fraccion, minHeight: 6),
+          ),
+          if (a.tamano > 64 * mib)
+            const Text('Archivo grande: se envía por partes. No cierres esta pestaña.',
+                style: TextStyle(color: ColoresCartec.gris, fontSize: 12)),
+        ],
+        if (p.error != null) Text(p.error!, style: const TextStyle(color: ColoresCartec.error, fontSize: 13)),
+      ]),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final a = _archivo;
-    final fraccion = a == null || a.tamano == 0 ? 0.0 : (_enviados / a.tamano).clamp(0.0, 1.0);
+    final porSubir = _porSubir.length;
+    final hayErrores = _archivos.any((p) => p.estado == _EstadoArchivo.error);
     return AlertDialog(
-      title: const Text('Subir material'),
+      title: const Text('Subir materiales'),
       content: SizedBox(
-        width: 520,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          OutlinedButton.icon(
-            onPressed: _subiendo ? null : _elegir,
-            icon: const Icon(Icons.attach_file),
-            label: Text(a == null ? 'Elegir archivo' : '${a.nombre} · ${formatoTamano(a.tamano)}',
-                overflow: TextOverflow.ellipsis),
-          ),
-          const SizedBox(height: Espacio.m),
-          TextField(
-            controller: _titulo,
-            enabled: !_subiendo,
-            maxLength: 160,
-            decoration: const InputDecoration(labelText: 'Título que verán los alumnos', counterText: ''),
-          ),
-          const SizedBox(height: Espacio.m),
-          DropdownButtonFormField<String?>(
-            initialValue: _donde,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Dónde aparece'),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Todo el curso')),
-              for (final (i, m) in widget.modulos.indexed) ...[
-                DropdownMenuItem(
-                    value: 'm:${m.id}',
-                    child: Text('Módulo ${i + 1}: ${m.titulo}', overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600))),
-                for (final l in m.lecciones)
-                  DropdownMenuItem(
-                    value: 'l:${l.id}',
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: Espacio.l),
-                      child: Text('Lección: ${l.titulo}', overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
-              ],
-            ],
-            onChanged: _subiendo ? null : (v) => setState(() => _donde = v),
-          ),
-          if (_subiendo) ...[
-            const SizedBox(height: Espacio.l),
-            Semantics(
-              label: 'Progreso de la subida',
-              value: '${(fraccion * 100).round()} por ciento',
-              child: LinearProgressIndicator(value: fraccion, minHeight: 8),
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            OutlinedButton.icon(
+              onPressed: _subiendo ? null : _elegir,
+              icon: const Icon(Icons.attach_file),
+              label: Text(_archivos.isEmpty ? 'Elegir archivos' : 'Agregar más archivos'),
             ),
             const SizedBox(height: Espacio.s),
-            Text('${(fraccion * 100).round()} % · ${formatoTamano(_enviados)} de ${formatoTamano(a!.tamano)}',
-                style: const TextStyle(color: ColoresCartec.gris)),
-            if (a.tamano > 64 * mib)
-              const Text('Archivo grande: se envía por partes. No cierres esta pestaña.',
-                  style: TextStyle(color: ColoresCartec.gris)),
-          ],
-          if (_error != null) ...[
+            const Text('Puedes elegir varios a la vez (Ctrl o Mayús al seleccionar).',
+                style: TextStyle(color: ColoresCartec.gris, fontSize: 12)),
             const SizedBox(height: Espacio.m),
-            Text(_error!, style: const TextStyle(color: ColoresCartec.error)),
-          ],
-        ]),
+            for (final p in _archivos) _fila(p),
+            DropdownButtonFormField<String?>(
+              initialValue: _donde,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Dónde aparecen'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Todo el curso')),
+                for (final (i, m) in widget.modulos.indexed) ...[
+                  DropdownMenuItem(
+                      value: 'm:${m.id}',
+                      child: Text('Módulo ${i + 1}: ${m.titulo}',
+                          overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  for (final l in m.lecciones)
+                    DropdownMenuItem(
+                      value: 'l:${l.id}',
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: Espacio.l),
+                        child: Text('Lección: ${l.titulo}', overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                ],
+              ],
+              onChanged: _subiendo ? null : (v) => setState(() => _donde = v),
+            ),
+            if (_subidos > 0 && (hayErrores || _cancelado)) ...[
+              const SizedBox(height: Espacio.m),
+              Text('Se subieron $_subidos. ${hayErrores ? 'Revisa los marcados en rojo y vuelve a intentarlo.' : ''}',
+                  style: const TextStyle(color: ColoresCartec.gris)),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: Espacio.m),
+              Text(_error!, style: const TextStyle(color: ColoresCartec.error)),
+            ],
+          ]),
+        ),
       ),
       actions: [
         TextButton(
-          onPressed: () => _subiendo ? _subida!.cancelar() : Navigator.of(context).pop(false),
+          onPressed: _subiendo ? _cancelar : () => Navigator.of(context).pop(_subidos),
           child: Text(_subiendo ? 'Cancelar subida' : 'Cerrar'),
         ),
         FilledButton.icon(
-          onPressed: _subiendo || a == null || problemaArchivo(a.nombre, a.tamano) != null ? null : _subir,
+          onPressed: _subiendo || porSubir == 0 ? null : _subirTodos,
           icon: const Icon(Icons.cloud_upload_outlined),
-          label: Text(_subiendo ? 'Subiendo...' : 'Subir'),
+          label: Text(_subiendo
+              ? 'Subiendo...'
+              : hayErrores
+                  ? 'Reintentar ($porSubir)'
+                  : porSubir <= 1
+                      ? 'Subir'
+                      : 'Subir $porSubir archivos'),
         ),
       ],
     );

@@ -376,9 +376,9 @@ class SubidorFalso implements SubidorArchivos {
   int fallarEnLaParte = 0;
   @override
   bool get disponible => true;
+  List<ArchivoElegido> elegidos = const [ArchivoElegido(nombre: 'clase.mp4', tamano: 1000)];
   @override
-  Future<ArchivoElegido?> elegir({required List<String> extensiones}) async =>
-      const ArchivoElegido(nombre: 'clase.mp4', tamano: 1000);
+  Future<List<ArchivoElegido>> elegir({required List<String> extensiones}) async => elegidos;
   @override
   Future<String?> enviar(String url, ArchivoElegido archivo,
       {required int inicio,

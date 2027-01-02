@@ -9,7 +9,7 @@ class _SubidorNoDisponible implements SubidorArchivos {
   bool get disponible => false;
 
   @override
-  Future<ArchivoElegido?> elegir({required List<String> extensiones}) =>
+  Future<List<ArchivoElegido>> elegir({required List<String> extensiones}) =>
       throw UnsupportedError('Por ahora los materiales se suben desde la versión web del aula.');
 
   @override

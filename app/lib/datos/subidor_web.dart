@@ -12,17 +12,23 @@ class _SubidorWeb implements SubidorArchivos {
   bool get disponible => true;
 
   @override
-  Future<ArchivoElegido?> elegir({required List<String> extensiones}) {
-    final listo = Completer<ArchivoElegido?>();
+  Future<List<ArchivoElegido>> elegir({required List<String> extensiones}) {
+    final listo = Completer<List<ArchivoElegido>>();
     final entrada = web.HTMLInputElement()
       ..type = 'file'
+      ..multiple = true
       ..accept = extensiones.map((e) => '.$e').join(',');
     entrada.onchange = ((web.Event _) {
-      final f = entrada.files?.item(0);
-      if (!listo.isCompleted) listo.complete(f == null ? null : ArchivoElegido(nombre: f.name, tamano: f.size, nativo: f));
+      final fs = entrada.files;
+      final elegidos = <ArchivoElegido>[
+        if (fs != null)
+          for (var i = 0; i < fs.length; i++)
+            if (fs.item(i) case final f?) ArchivoElegido(nombre: f.name, tamano: f.size, nativo: f),
+      ];
+      if (!listo.isCompleted) listo.complete(elegidos);
     }).toJS;
     entrada.addEventListener('cancel', ((web.Event _) {
-      if (!listo.isCompleted) listo.complete(null);
+      if (!listo.isCompleted) listo.complete(const []);
     }).toJS);
     entrada.click();
     return listo.future;

@@ -1,4 +1,5 @@
 import 'package:cartec_aula/app.dart';
+import 'package:cartec_aula/datos/subidor.dart';
 import 'package:cartec_aula/dominio/materiales.dart';
 import 'package:cartec_aula/ui/docente/materiales_docente.dart';
 import 'package:cartec_aula/dominio/modelos.dart';
@@ -124,5 +125,41 @@ void main() {
     expect(ubicacionMaterial(m('m1', null), modulos), 'Módulo: Caída libre');
     expect(ubicacionMaterial(m(null, 'l1'), modulos), 'Caída libre › Gravedad');
     expect(ubicacionMaterial(m(null, null), modulos), 'Todo el curso');
+  });
+
+  testWidgets('subir varios archivos: cada uno con su título, y el que falla se puede reintentar', (t) async {
+    final (d, repo) = await _dep();
+    final subidor = d.subidor as SubidorFalso;
+    subidor.elegidos = const [
+      ArchivoElegido(nombre: 'guia_semana-1.pdf', tamano: 1000),
+      ArchivoElegido(nombre: 'clase.mp4', tamano: 1000),
+      ArchivoElegido(nombre: 'virus.exe', tamano: 10),
+    ];
+    repo.plan = PlanSubida.fromJson({'material_id': 'm1', 'modo': 'simple', 'url': 'https://s3/put', 'tipo_contenido': 'application/pdf'});
+    final modulos = [Modulo.fromJson({'id': 'm1', 'titulo': 'das', 'lecciones': []})];
+    int? resultado;
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => Scaffold(
+          body: TextButton(
+            onPressed: () async => resultado = await showDialog<int>(
+                context: c, builder: (_) => DialogoSubida(dep: d, cursoId: 'c1', modulos: modulos)),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('abrir'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Elegir archivos'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'guia semana 1'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'clase'), findsOneWidget);
+    expect(find.textContaining('no se puede subir'), findsOneWidget, reason: 'el .exe se marca y no se sube');
+    expect(find.text('Subir 2 archivos'), findsOneWidget);
+    await t.tap(find.text('Subir 2 archivos'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas.where((l) => l.startsWith('preparar:')).length, 2);
+    expect(resultado, 2);
   });
 }

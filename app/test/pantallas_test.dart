@@ -149,11 +149,11 @@ void main() {
 
     r.go('/ensenar/cursos/c1');
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('Subir material'));
+    await t.ensureVisible(find.text('Subir materiales'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Subir material'));
+    await t.tap(find.text('Subir materiales'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Elegir archivo'));
+    await t.tap(find.text('Elegir archivos'));
     await t.pumpAndSettle();
     expect(find.textContaining('clase.mp4'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'clase'), findsOneWidget, reason: 'el título se propone desde el nombre');
