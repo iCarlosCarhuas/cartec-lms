@@ -88,6 +88,53 @@ pub struct DobleFactorContrasenaIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CambiarContrasenaIn {
+    pub sesion: String,
+    pub actual: String,
+    pub nueva: String,
+    #[serde(default)]
+    pub cerrar_otras: bool,
+}
+
+#[derive(Deserialize)]
+pub struct SoloSesionIn {
+    pub sesion: String,
+}
+
+#[derive(Deserialize)]
+pub struct CerrarSesionIn {
+    pub sesion: String,
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+pub struct MiPerfilIn {
+    pub nombre: String,
+    #[serde(default)]
+    pub telefono: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct MiFotoIn {
+    pub foto: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SesionAbiertaOut {
+    pub id: String,
+    pub dispositivo: String,
+    pub creada: String,
+    pub ultima: String,
+    pub actual: bool,
+}
+
+impl From<dominio::identidad::SesionAbierta> for SesionAbiertaOut {
+    fn from(s: dominio::identidad::SesionAbierta) -> Self {
+        Self { id: s.id, dispositivo: s.dispositivo, creada: s.creada, ultima: s.ultima, actual: s.actual }
+    }
+}
+
+#[derive(Deserialize)]
 pub struct DobleFactorCodigoIn {
     pub sesion: String,
     pub codigo: String,

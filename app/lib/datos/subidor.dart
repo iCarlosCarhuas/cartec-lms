@@ -53,5 +53,9 @@ abstract class SubidorArchivos {
 
   bool get disponible;
 
+  /// Foto de perfil: recorta al centro en cuadrado, la achica a [lado]
+  /// píxeles y la devuelve como JPEG en data URL (unos 20-40 KB).
+  Future<String> fotoAchicada(ArchivoElegido archivo, {int lado = 256});
+
   factory SubidorArchivos() => impl.crearSubidor();
 }

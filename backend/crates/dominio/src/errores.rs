@@ -52,6 +52,10 @@ pub enum ReglaIncumplida {
     TrasladoOtroPeriodo,
     MismoGrupo,
     CursoNoAsignado,
+    NombreInvalido,
+    TelefonoInvalido,
+    FotoInvalida,
+    PreferenciaInvalida,
 }
 
 impl ReglaIncumplida {
@@ -101,6 +105,10 @@ impl ReglaIncumplida {
             Self::TrasladoOtroPeriodo => "TRASLADO_OTRO_PERIODO",
             Self::MismoGrupo => "MISMO_GRUPO",
             Self::CursoNoAsignado => "CURSO_NO_ASIGNADO",
+            Self::NombreInvalido => "NOMBRE_INVALIDO",
+            Self::TelefonoInvalido => "TELEFONO_INVALIDO",
+            Self::FotoInvalida => "FOTO_INVALIDA",
+            Self::PreferenciaInvalida => "PREFERENCIA_INVALIDA",
         }
     }
 
@@ -152,6 +160,10 @@ impl ReglaIncumplida {
             Self::TrasladoOtroPeriodo => "Solo se puede trasladar a un grupo del mismo periodo.",
             Self::MismoGrupo => "Ya está en ese grupo.",
             Self::CursoNoAsignado => "Este curso no es de tu grupo en este periodo. Consulta con tu academia.",
+            Self::NombreInvalido => "Escribe tu nombre (de 2 a 120 letras).",
+            Self::TelefonoInvalido => "Escribe el teléfono solo con números (puede empezar con +), de 6 a 20 cifras.",
+            Self::FotoInvalida => "La foto debe ser JPG, PNG o WebP de hasta 90 KB.",
+            Self::PreferenciaInvalida => "Ese ajuste no existe.",
             Self::DemasiadasAperturas => "Abriste muchos materiales en poco tiempo. Espera un rato y vuelve a intentarlo.",
             Self::AlmacenNoActivado => "La subida de archivos todavía no está activada en esta academia. Mientras tanto, puedes poner videos de YouTube o Vimeo en las lecciones.",
         }
@@ -204,6 +216,10 @@ impl ReglaIncumplida {
             Self::TrasladoOtroPeriodo,
             Self::MismoGrupo,
             Self::CursoNoAsignado,
+            Self::NombreInvalido,
+            Self::TelefonoInvalido,
+            Self::FotoInvalida,
+            Self::PreferenciaInvalida,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

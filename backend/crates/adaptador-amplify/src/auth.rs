@@ -24,8 +24,8 @@ use serde_json::json;
 use aplicacion::puertos::ProveedorIdentidad;
 use aplicacion::Contexto;
 use dominio::identidad::{
-    ActivacionDobleFactor, CodigoSegundoPaso, Contrasena, Credenciales, Email, Ingreso, NombrePersona, Registro, Sesion, TokenAcceso,
-    TokenDesafio, TokenRestablecer, TokenSesion,
+    dispositivo_de, ActivacionDobleFactor, CodigoSegundoPaso, Contrasena, Credenciales, Email, Ingreso, NombrePersona, Registro, Sesion,
+    SesionAbierta, TokenAcceso, TokenDesafio, TokenRestablecer, TokenSesion,
 };
 use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
@@ -132,6 +132,15 @@ pub(crate) fn extraer_sesion<'a>(set_cookies: impl Iterator<Item = &'a str>) -> 
         .map(str::to_owned)
 }
 
+/// El token de la sesión dentro de la cookie "nombre=token.firma"
+/// (el valor puede venir con %2E y similares).
+pub(crate) fn token_de_cookie(cookie: &str) -> Option<String> {
+    let valor = cookie.split_once('=').map(|(_, v)| v).unwrap_or(cookie);
+    let valor = valor.replace("%2E", ".").replace("%2e", ".");
+    let token = valor.split('.').next()?.trim();
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
 impl ClienteAmplify {
     fn auth(&self, metodo: Method, ruta: &str) -> reqwest::RequestBuilder {
         // Idioma de los correos que manda Auth (verificación, contraseña).
@@ -213,6 +222,25 @@ impl ClienteAmplify {
             let nombres: Vec<&str> = cookies.iter().filter_map(|c| c.split('=').next()).collect();
             ErrorDominio::NoDisponible(format!("sign-in sin cookie de sesión con valor (cookies: {nombres:?})"))
         })
+    }
+
+    /// Pedido a Auth con la cookie de la sesión; devuelve estado, cookies y
+    /// cuerpo sin interpretar (cada caso traduce sus errores).
+    async fn con_sesion(
+        &self,
+        metodo: Method,
+        ruta: &str,
+        sesion: &TokenSesion,
+        cuerpo: Option<serde_json::Value>,
+    ) -> Resultado<(StatusCode, Vec<String>, String)> {
+        let mut rb = self.auth(metodo, ruta).header(header::COOKIE, sesion.revelar());
+        if let Some(c) = cuerpo {
+            rb = rb.json(&c);
+        }
+        let resp = rb.send().await.map_err(|e| ErrorDominio::NoDisponible(format!("auth: {e}")))?;
+        let estado = resp.status();
+        let cookies = cookies_de(&resp);
+        Ok((estado, cookies, resp.text().await.unwrap_or_default()))
     }
 
     /// POST a Auth con una cookie (sesión o paso del doble factor).
@@ -382,6 +410,102 @@ impl ProveedorIdentidad for ClienteAmplify {
             (_, c) if c.contains("TOKEN") => ErrorDominio::Regla(ReglaIncumplida::EnlaceVencido),
             _ => ErrorDominio::NoDisponible(format!("reset-password respondió {estado} {codigo}")),
         })
+    }
+
+    async fn cambiar_contrasena(
+        &self,
+        sesion: &TokenSesion,
+        actual: &Contrasena,
+        nueva: &Contrasena,
+        cerrar_otras: bool,
+    ) -> Resultado<Option<Sesion>> {
+        let cuerpo = json!({
+            "currentPassword": actual.revelar(),
+            "newPassword": nueva.revelar(),
+            "revokeOtherSessions": cerrar_otras,
+        });
+        let (estado, cookies, texto) = self.con_sesion(Method::POST, "change-password", sesion, Some(cuerpo)).await?;
+        if !estado.is_success() {
+            let codigo = codigo_auth(&texto);
+            tracing::warn!(estado = estado.as_u16(), codigo = %codigo, "Auth no cambió la contraseña");
+            return Err(match (estado, codigo.as_str()) {
+                (StatusCode::UNAUTHORIZED, _) if codigo.is_empty() => ErrorDominio::SinSesion,
+                (_, "INVALID_PASSWORD") | (StatusCode::BAD_REQUEST, "") => ErrorDominio::CredencialesInvalidas,
+                (_, "PASSWORD_TOO_SHORT") | (_, "PASSWORD_TOO_LONG") => {
+                    ErrorDominio::validacion(format!("la contraseña debe tener al menos {} caracteres", Contrasena::MIN))
+                }
+                (StatusCode::TOO_MANY_REQUESTS, _) => ErrorDominio::DemasiadosIntentos,
+                _ => traducir(estado.as_u16(), &texto, true),
+            });
+        }
+        // Con "cerrar las demás", Auth emite una sesión nueva para esta.
+        if cerrar_otras {
+            return self.sesion_desde(&cookies, None).await;
+        }
+        Ok(None)
+    }
+
+    async fn sesiones(&self, sesion: &TokenSesion) -> Resultado<Vec<SesionAbierta>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct S {
+            id: String,
+            token: String,
+            #[serde(default)]
+            user_agent: Option<String>,
+            #[serde(default)]
+            created_at: Option<String>,
+            #[serde(default)]
+            updated_at: Option<String>,
+        }
+        let (estado, _, texto) = self.con_sesion(Method::GET, "list-sessions", sesion, None).await?;
+        if !estado.is_success() {
+            return Err(traducir(estado.as_u16(), &texto, true));
+        }
+        let lista: Vec<S> = serde_json::from_str(&texto).map_err(|e| ErrorDominio::NoDisponible(format!("list-sessions: {e}")))?;
+        let mia = token_de_cookie(sesion.revelar());
+        Ok(lista
+            .into_iter()
+            .map(|s| SesionAbierta {
+                actual: mia.as_deref() == Some(s.token.as_str()),
+                id: s.id,
+                dispositivo: dispositivo_de(s.user_agent.as_deref().unwrap_or("")),
+                creada: s.created_at.clone().unwrap_or_default(),
+                ultima: s.updated_at.or(s.created_at).unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    async fn cerrar_sesion(&self, sesion: &TokenSesion, id: &str) -> Resultado<()> {
+        #[derive(Deserialize)]
+        struct S {
+            id: String,
+            token: String,
+        }
+        let (estado, _, texto) = self.con_sesion(Method::GET, "list-sessions", sesion, None).await?;
+        if !estado.is_success() {
+            return Err(traducir(estado.as_u16(), &texto, true));
+        }
+        let lista: Vec<S> = serde_json::from_str(&texto).map_err(|e| ErrorDominio::NoDisponible(format!("list-sessions: {e}")))?;
+        let Some(objetivo) = lista.into_iter().find(|s| s.id == id) else {
+            return Err(ErrorDominio::NoEncontrado("sesión"));
+        };
+        if token_de_cookie(sesion.revelar()).as_deref() == Some(objetivo.token.as_str()) {
+            return Err(ErrorDominio::validacion("para cerrar esta sesión usa «Cerrar sesión»"));
+        }
+        let (estado, _, texto) = self.con_sesion(Method::POST, "revoke-session", sesion, Some(json!({ "token": objetivo.token }))).await?;
+        if !estado.is_success() {
+            return Err(traducir(estado.as_u16(), &texto, true));
+        }
+        Ok(())
+    }
+
+    async fn cerrar_otras_sesiones(&self, sesion: &TokenSesion) -> Resultado<()> {
+        let (estado, _, texto) = self.con_sesion(Method::POST, "revoke-other-sessions", sesion, Some(json!({}))).await?;
+        if !estado.is_success() {
+            return Err(traducir(estado.as_u16(), &texto, true));
+        }
+        Ok(())
     }
 
     async fn renovar(&self, sesion: &TokenSesion) -> Resultado<TokenAcceso> {

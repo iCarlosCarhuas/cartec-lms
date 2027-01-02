@@ -315,3 +315,67 @@ mod pruebas_doble_factor {
         assert_eq!(format!("{app:?}"), "CodigoSegundoPaso(***)", "no sale en logs");
     }
 }
+
+/// Una sesión abierta de la cuenta (otro navegador o celular). El token de
+/// Auth nunca sale del servidor: se identifica por su id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SesionAbierta {
+    pub id: String,
+    /// Navegador y sistema en pocas palabras ("Chrome en Windows").
+    pub dispositivo: String,
+    pub creada: String,
+    pub ultima: String,
+    pub actual: bool,
+}
+
+/// "Chrome en Windows" a partir del User-Agent (sin guardar el texto entero).
+pub fn dispositivo_de(user_agent: &str) -> String {
+    let ua = user_agent.to_ascii_lowercase();
+    let navegador = if ua.contains("edg/") {
+        "Edge"
+    } else if ua.contains("opr/") || ua.contains("opera") {
+        "Opera"
+    } else if ua.contains("firefox/") {
+        "Firefox"
+    } else if ua.contains("chrome/") || ua.contains("crios/") {
+        "Chrome"
+    } else if ua.contains("safari/") {
+        "Safari"
+    } else if ua.contains("dart") || ua.contains("reqwest") {
+        "App"
+    } else {
+        "Navegador"
+    };
+    let sistema = if ua.contains("android") {
+        "Android"
+    } else if ua.contains("iphone") || ua.contains("ipad") {
+        "iPhone o iPad"
+    } else if ua.contains("windows") {
+        "Windows"
+    } else if ua.contains("mac os") || ua.contains("macintosh") {
+        "Mac"
+    } else if ua.contains("linux") {
+        "Linux"
+    } else {
+        "otro equipo"
+    };
+    format!("{navegador} en {sistema}")
+}
+
+#[cfg(test)]
+mod pruebas_dispositivo {
+    use super::dispositivo_de;
+
+    #[test]
+    fn resume_el_user_agent() {
+        assert_eq!(
+            dispositivo_de("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"),
+            "Chrome en Windows"
+        );
+        assert_eq!(
+            dispositivo_de("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1"),
+            "Safari en iPhone o iPad"
+        );
+        assert_eq!(dispositivo_de(""), "Navegador en otro equipo");
+    }
+}

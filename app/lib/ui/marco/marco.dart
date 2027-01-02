@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../dominio/modelos.dart' show fechaCorta;
 import '../../estado/sesion.dart';
 import '../../tema/tema_cartec.dart';
+import '../cuenta/mi_perfil.dart' show Avatar;
 import '../comunes/piezas.dart';
 
 class _Destino {
@@ -144,7 +145,7 @@ class _AvisoVencimiento extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = perfil.contexto;
     final dias = c?.diasParaVencer(DateTime.now());
-    if (c == null || dias == null || dias < 0 || dias > 7) return const SizedBox.shrink();
+    if (c == null || dias == null || dias < 0 || dias > 7 || !perfil.preferencias.avisosAcceso) return const SizedBox.shrink();
     final cuando = dias == 0 ? 'hoy' : (dias == 1 ? 'mañana' : 'en $dias días');
     return Semantics(
       liveRegion: true,
@@ -227,12 +228,6 @@ class _MenuUsuario extends StatelessWidget {
   final PerfilControlador perfil;
   final bool oscuro;
 
-  static String _iniciales(String? nombre) {
-    final partes = (nombre ?? '').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (partes.isEmpty) return '·';
-    return (partes.first[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
-  }
-
   static String _rol(String r) => switch (r) { 'admin' => 'Administración', 'docente' => 'Docente', _ => 'Alumno' };
 
   @override
@@ -260,6 +255,9 @@ class _MenuUsuario extends StatelessWidget {
           ]),
         ),
         const PopupMenuDivider(),
+        const PopupMenuItem(value: '/mi-perfil', child: ListTile(leading: Icon(Icons.person_outline), title: Text('Mi perfil'))),
+        const PopupMenuItem(value: '/ajustes', child: ListTile(leading: Icon(Icons.tune), title: Text('Ajustes'))),
+        const PopupMenuDivider(),
         const PopupMenuItem(value: '/mi-aprendizaje', child: ListTile(leading: Icon(Icons.school_outlined), title: Text('Mi aprendizaje'))),
         const PopupMenuItem(value: '/calendario', child: ListTile(leading: Icon(Icons.calendar_month_outlined), title: Text('Calendario'))),
         if (perfil.esAdmin)
@@ -269,21 +267,13 @@ class _MenuUsuario extends StatelessWidget {
         if (perfil.esAdmin)
           const PopupMenuItem(
               value: '/cartec-dashboard', child: ListTile(leading: Icon(Icons.how_to_reg_outlined), title: Text('CARTEC Dashboard'))),
-        const PopupMenuItem(
-            value: '/seguridad', child: ListTile(leading: Icon(Icons.phonelink_lock_outlined), title: Text('Seguridad (doble factor)'))),
         const PopupMenuItem(value: '/verificar', child: ListTile(leading: Icon(Icons.verified_outlined), title: Text('Verificar certificado'))),
         const PopupMenuItem(value: 'salir', child: ListTile(leading: Icon(Icons.logout), title: Text('Cerrar sesión'))),
       ],
       child: Semantics(
         button: true,
         label: 'Tu cuenta',
-        child: CircleAvatar(
-          radius: 20,
-          backgroundColor: oscuro ? ColoresCartec.dorado : ColoresCartec.azulMarino,
-          child: Text(_iniciales(c?.nombre),
-              style: TextStyle(
-                  fontWeight: FontWeight.w800, color: oscuro ? ColoresCartec.azulMarino : ColoresCartec.crema)),
-        ),
+        child: Avatar(nombre: c?.nombre, foto: perfil.miPerfil?.foto, oscuro: oscuro),
       ),
     );
   }

@@ -36,6 +36,7 @@ pub struct Lms {
     pub cursos: Arc<dyn RepositorioCursos>,
     pub pedidos: Arc<dyn RepositorioPedidos>,
     pub matricula: Arc<dyn RepositorioMatricula>,
+    pub cuenta: Arc<dyn RepositorioCuenta>,
 }
 
 /// Cuántos intentos se permiten, por IP y por correo, en una ventana.

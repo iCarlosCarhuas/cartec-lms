@@ -1,6 +1,7 @@
 import 'package:cartec_aula/datos/almacen.dart';
 import 'package:cartec_aula/datos/api_lms.dart';
 import 'package:cartec_aula/datos/subidor.dart';
+import 'package:cartec_aula/dominio/cuenta.dart';
 import 'package:cartec_aula/dominio/ejercicios.dart';
 import 'package:cartec_aula/dominio/materiales.dart';
 import 'package:cartec_aula/dominio/matricula.dart';
@@ -574,6 +575,37 @@ class RepoFalso implements RepositorioLms {
     ];
   }
 
+  // ----- Mi perfil y Ajustes -----
+  Map<String, dynamic> perfilJson = {
+    'nombre': 'Ana Alumna',
+    'email': 'ana@correo.pe',
+    'telefono': null,
+    'foto': null,
+    'codigo': 'CAR-2027-0001',
+    'roles': ['alumno'],
+    'preferencias': {'tema': 'sistema', 'idioma': 'es', 'avisos_acceso': true, 'avisos_clases': true},
+  };
+  final List<String> llamadasCuenta = [];
+  @override
+  Future<MiPerfil> miPerfil() async => MiPerfil.fromJson(perfilJson);
+  @override
+  Future<void> guardarMiPerfil(String nombre, String? telefono) async {
+    llamadasCuenta.add('perfil:$nombre:$telefono');
+    perfilJson = {...perfilJson, 'nombre': nombre.trim(), 'telefono': telefono};
+  }
+  @override
+  Future<void> guardarMiFoto(String? foto) async {
+    llamadasCuenta.add('foto:${foto == null ? 'quitar' : 'poner'}');
+    perfilJson = {...perfilJson, 'foto': foto};
+  }
+  @override
+  Future<PreferenciasCuenta> guardarPreferencias(Map<String, Object> cambios) async {
+    llamadasCuenta.add('prefs:$cambios');
+    final p = {...(perfilJson['preferencias'] as Map<String, dynamic>), ...cambios};
+    perfilJson = {...perfilJson, 'preferencias': p};
+    return PreferenciasCuenta.fromJson(p);
+  }
+
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName} no se usa en esta prueba');
 }
@@ -585,6 +617,8 @@ class SubidorFalso implements SubidorArchivos {
   @override
   bool get disponible => true;
   List<ArchivoElegido> elegidos = const [ArchivoElegido(nombre: 'clase.mp4', tamano: 1000)];
+  @override
+  Future<String> fotoAchicada(ArchivoElegido archivo, {int lado = 256}) async => 'data:image/jpeg;base64,AAAA';
   @override
   Future<List<ArchivoElegido>> elegir({required List<String> extensiones}) async => elegidos;
   @override

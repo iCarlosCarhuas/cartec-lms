@@ -74,6 +74,29 @@ pub trait ProveedorIdentidad: Send + Sync {
     ) -> Resultado<Option<Sesion>>;
     /// El otpauth:// otra vez, para pasar el doble factor a un celular nuevo.
     async fn uri_doble_factor(&self, sesion: &TokenSesion, contrasena: &dominio::identidad::Contrasena) -> Resultado<String>;
+    /// Cambia la contraseña con la actual. Si `cerrar_otras`, Auth cierra
+    /// las demás sesiones y puede devolver una sesión nueva para esta.
+    async fn cambiar_contrasena(
+        &self,
+        _sesion: &TokenSesion,
+        _actual: &dominio::identidad::Contrasena,
+        _nueva: &dominio::identidad::Contrasena,
+        _cerrar_otras: bool,
+    ) -> Resultado<Option<Sesion>> {
+        Err(dominio::ErrorDominio::NoDisponible("cambiar contraseña no está disponible".into()))
+    }
+    /// Sesiones abiertas de la cuenta (sin tokens).
+    async fn sesiones(&self, _sesion: &TokenSesion) -> Resultado<Vec<dominio::identidad::SesionAbierta>> {
+        Err(dominio::ErrorDominio::NoDisponible("las sesiones no están disponibles".into()))
+    }
+    /// Cierra una sesión por su id (nunca la actual: para eso, salir).
+    async fn cerrar_sesion(&self, _sesion: &TokenSesion, _id: &str) -> Resultado<()> {
+        Err(dominio::ErrorDominio::NoDisponible("las sesiones no están disponibles".into()))
+    }
+    /// Cierra todas las demás sesiones.
+    async fn cerrar_otras_sesiones(&self, _sesion: &TokenSesion) -> Resultado<()> {
+        Err(dominio::ErrorDominio::NoDisponible("las sesiones no están disponibles".into()))
+    }
     /// Reemplaza los 10 códigos de respaldo.
     async fn nuevos_codigos_respaldo(&self, sesion: &TokenSesion, contrasena: &dominio::identidad::Contrasena) -> Resultado<Vec<String>>;
     /// Manda otra vez el enlace de verificación. Responde igual exista o
@@ -397,4 +420,30 @@ pub trait RepositorioMatricula: Send + Sync {
     /// Llama a la función de la base con sus argumentos (p_*). Devuelve lo
     /// que ella devuelve (JSON, un id o nada).
     async fn llamar(&self, ctx: &Contexto, op: OpMatricula, args: serde_json::Value) -> Resultado<serde_json::Value>;
+}
+
+/// Mi perfil y Ajustes (migración 25): funciones de la base que solo
+/// tocan la fila de quien llama.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpCuenta {
+    MiPerfil,
+    GuardarPerfil,
+    GuardarFoto,
+    GuardarPreferencias,
+}
+
+impl OpCuenta {
+    pub fn funcion(self) -> &'static str {
+        match self {
+            Self::MiPerfil => "mi_perfil",
+            Self::GuardarPerfil => "guardar_mi_perfil",
+            Self::GuardarFoto => "guardar_mi_foto",
+            Self::GuardarPreferencias => "guardar_preferencias",
+        }
+    }
+}
+
+#[async_trait]
+pub trait RepositorioCuenta: Send + Sync {
+    async fn llamar(&self, ctx: &Contexto, op: OpCuenta, args: serde_json::Value) -> Resultado<serde_json::Value>;
 }

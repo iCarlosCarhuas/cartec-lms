@@ -20,5 +20,6 @@ echo "-> tests/sql/70_ejercicios.sql"; run tests/sql/70_ejercicios.sql
 echo "-> tests/sql/80_cursos.sql"; run tests/sql/80_cursos.sql
 echo "-> tests/sql/85_pedidos.sql"; run tests/sql/85_pedidos.sql
 echo "-> tests/sql/90_matricula.sql"; run tests/sql/90_matricula.sql
+echo "-> tests/sql/95_perfil.sql"; run tests/sql/95_perfil.sql
 echo "-> tests/sql/20_auditoria.sql"; run tests/sql/20_auditoria.sql
 echo "OK: migraciones, seed y pruebas pasaron"

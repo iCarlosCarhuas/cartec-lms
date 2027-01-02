@@ -10,6 +10,8 @@ import 'ui/alumno/evaluacion.dart';
 import 'ui/alumno/leccion.dart';
 import 'ui/alumno/materiales_alumno.dart';
 import 'ui/alumno/mi_aprendizaje.dart';
+import 'ui/cuenta/ajustes.dart';
+import 'ui/cuenta/mi_perfil.dart';
 import 'ui/cuenta/seguridad.dart';
 import 'ui/docente/constructor_evaluacion.dart';
 import 'ui/docente/editor_curso.dart';
@@ -55,7 +57,7 @@ class _AulaCartecState extends State<AulaCartec> {
 }
 
 GoRouter crearRutas(Dependencias d) {
-  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard', '/seguridad', '/matricula', '/calendario'];
+  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard', '/seguridad', '/matricula', '/calendario', '/mi-perfil', '/ajustes'];
 
   return GoRouter(
     // Al entrar, salir o cambiar de rol se reevalúan las redirecciones.
@@ -138,6 +140,8 @@ GoRouter crearRutas(Dependencias d) {
               moduloId: s.uri.queryParameters['modulo'],
             ),
           ),
+          GoRoute(path: '/mi-perfil', builder: (_, _) => PantallaMiPerfil(dep: d)),
+          GoRoute(path: '/ajustes', builder: (_, _) => PantallaAjustes(dep: d)),
           GoRoute(path: '/matricula', builder: (_, _) => PantallaMatricula(dep: d)),
           GoRoute(path: '/calendario', builder: (_, _) => PantallaCalendario(dep: d)),
           GoRoute(path: '/institucion', builder: (_, _) => PantallaPanelAdmin(dep: d)),

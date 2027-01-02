@@ -13,6 +13,7 @@
 mod acceso;
 mod auth;
 mod cliente;
+mod cuenta;
 mod cursos;
 mod datos;
 mod ejercicios;

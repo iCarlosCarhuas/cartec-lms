@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import '../datos/almacen.dart';
 import '../datos/api_lms.dart';
+import '../dominio/cuenta.dart';
 import '../dominio/modelos.dart';
 
 /// Estado de la sesión, compartido por toda la app.
@@ -33,7 +34,7 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
     notifyListeners();
   }
 
-  Future<dynamic> _post(String ruta, Map<String, String> cuerpo) async {
+  Future<dynamic> _post(String ruta, Map<String, Object?> cuerpo) async {
     final r = await _http
         .post(Uri.parse('${Config.apiUrl}$ruta'),
             headers: {'content-type': 'application/json', 'accept': 'application/json'}, body: jsonEncode(cuerpo))
@@ -100,6 +101,25 @@ class SesionControlador extends ChangeNotifier implements FuenteDeTokens {
         as Map<String, dynamic>;
     return (r['codigos_respaldo'] as List).cast<String>();
   }
+
+  /// Cambia la contraseña con la actual. Con [cerrarOtras], Auth cierra
+  /// las demás sesiones y entrega una nueva para este equipo.
+  Future<void> cambiarContrasena(String actual, String nueva, {required bool cerrarOtras}) async {
+    final r = await _post('/v1/auth/contrasena/cambiar',
+        {'sesion': _sesionActual, 'actual': actual, 'nueva': nueva, 'cerrar_otras': cerrarOtras}) as Map<String, dynamic>;
+    final s = r['sesion'];
+    if (s is Map<String, dynamic>) await _guardar(s, _recordar);
+  }
+
+  /// Dónde está abierta la cuenta (sin tokens: solo id, equipo y fechas).
+  Future<List<SesionAbierta>> sesiones() async {
+    final r = await _post('/v1/auth/sesiones', {'sesion': _sesionActual}) as List;
+    return [for (final x in r.cast<Map<String, dynamic>>()) SesionAbierta.fromJson(x)];
+  }
+
+  Future<void> cerrarSesion(String id) => _post('/v1/auth/sesiones/cerrar', {'sesion': _sesionActual, 'id': id});
+
+  Future<void> cerrarOtrasSesiones() => _post('/v1/auth/sesiones/cerrar-otras', {'sesion': _sesionActual});
 
   String get _sesionActual {
     final s = _sesion;
@@ -183,10 +203,21 @@ class PerfilControlador extends ChangeNotifier {
   final RepositorioLms _repo;
   final SesionControlador _sesion;
   MiContexto? _contexto;
+  MiPerfil? _miPerfil;
   bool _cargando = false;
   bool _conectadoAntes;
 
   MiContexto? get contexto => _contexto;
+  /// Foto, teléfono y preferencias (null mientras carga o sin red).
+  MiPerfil? get miPerfil => _miPerfil;
+  PreferenciasCuenta get preferencias => _miPerfil?.preferencias ?? const PreferenciasCuenta();
+
+  /// Tras guardar en Mi perfil o Ajustes, para que el menú y los avisos
+  /// cambien sin recargar todo.
+  void usarPerfil(MiPerfil p) {
+    _miPerfil = p;
+    notifyListeners();
+  }
   bool get cargando => _cargando;
   bool get puedeEnsenar => _contexto?.puedeEnsenar ?? false;
   bool get esAdmin => _contexto?.esAdmin ?? false;
@@ -199,6 +230,7 @@ class PerfilControlador extends ChangeNotifier {
       recargar();
     } else {
       _contexto = null;
+      _miPerfil = null;
       notifyListeners();
     }
   }
@@ -211,6 +243,11 @@ class PerfilControlador extends ChangeNotifier {
       _contexto = await _repo.miContexto();
     } catch (_) {
       _contexto = null; // sin red: la app sigue como alumno
+    }
+    try {
+      _miPerfil = await _repo.miPerfil();
+    } catch (_) {
+      _miPerfil = null; // la foto y los ajustes no son imprescindibles
     } finally {
       _cargando = false;
       notifyListeners();

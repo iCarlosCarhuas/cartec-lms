@@ -60,6 +60,16 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/auth/doble-factor/confirmar", post(confirmar_doble_factor))
         .route("/v1/auth/doble-factor/respaldo", post(nuevos_codigos_respaldo))
         .route("/v1/auth/doble-factor/qr", post(uri_doble_factor))
+        .route("/v1/auth/contrasena/cambiar", post(cambiar_contrasena))
+        .route("/v1/auth/sesiones", post(sesiones_abiertas))
+        .route("/v1/auth/sesiones/cerrar", post(cerrar_sesion))
+        .route("/v1/auth/sesiones/cerrar-otras", post(cerrar_otras_sesiones))
+        // Mi perfil y Ajustes (todos los roles)
+        .route("/v1/instituciones/{slug}/mi-perfil", get(mi_perfil))
+        .route("/v1/mi-perfil", post(guardar_mi_perfil))
+        // La foto (ya achicada en la app) puede pasar de 64 KB.
+        .route("/v1/mi-perfil/foto", post(guardar_mi_foto).layer(DefaultBodyLimit::max(160 * 1024)))
+        .route("/v1/mi-perfil/preferencias", post(guardar_preferencias))
         // Institución
         .route("/v1/instituciones/{slug}/estadisticas", get(estadisticas))
         .route("/v1/instituciones/{slug}/cursos", get(catalogo).post(crear_curso))
@@ -231,6 +241,47 @@ async fn uri_doble_factor(State(lms): Estado, Json(b): Json<DobleFactorContrasen
 
 async fn nuevos_codigos_respaldo(State(lms): Estado, Json(b): Json<DobleFactorContrasenaIn>) -> RespuestaApi<Json<serde_json::Value>> {
     Ok(Json(serde_json::json!({ "codigos_respaldo": lms.nuevos_codigos_respaldo(&b.sesion, &b.contrasena).await? })))
+}
+
+async fn cambiar_contrasena(State(lms): Estado, Json(b): Json<CambiarContrasenaIn>) -> RespuestaApi<Json<serde_json::Value>> {
+    let nueva = lms.cambiar_contrasena(&b.sesion, &b.actual, &b.nueva, b.cerrar_otras).await?;
+    Ok(Json(serde_json::json!({ "ok": true, "sesion": nueva.map(SesionOut::from) })))
+}
+
+async fn sesiones_abiertas(State(lms): Estado, Json(b): Json<SoloSesionIn>) -> RespuestaApi<Json<Vec<SesionAbiertaOut>>> {
+    Ok(Json(lms.sesiones(&b.sesion).await?.into_iter().map(Into::into).collect()))
+}
+
+async fn cerrar_sesion(State(lms): Estado, Json(b): Json<CerrarSesionIn>) -> RespuestaApi<StatusCode> {
+    lms.cerrar_sesion(&b.sesion, &b.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn cerrar_otras_sesiones(State(lms): Estado, Json(b): Json<SoloSesionIn>) -> RespuestaApi<StatusCode> {
+    lms.cerrar_otras_sesiones(&b.sesion).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn mi_perfil(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.mi_perfil(&ctx, &slug).await?))
+}
+
+async fn guardar_mi_perfil(State(lms): Estado, Ctx(ctx): Ctx, Json(b): Json<MiPerfilIn>) -> RespuestaApi<StatusCode> {
+    lms.guardar_mi_perfil(&ctx, &b.nombre, b.telefono.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_mi_foto(State(lms): Estado, Ctx(ctx): Ctx, Json(b): Json<MiFotoIn>) -> RespuestaApi<StatusCode> {
+    lms.guardar_mi_foto(&ctx, b.foto.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_preferencias(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Json(b): Json<serde_json::Value>,
+) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.guardar_preferencias(&ctx, &b).await?))
 }
 
 /// Los pedidos de correo responden IGUAL exista o no la cuenta

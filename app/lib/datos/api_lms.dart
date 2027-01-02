@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import '../dominio/ejercicios.dart';
 import '../dominio/materiales.dart';
+import '../dominio/cuenta.dart';
 import '../dominio/matricula.dart';
 import '../dominio/modelos.dart';
 
@@ -27,6 +28,10 @@ abstract class RepositorioLms {
   // quien decide de verdad es la base: si alguien llama sin permiso,
   // recibe 403.
   Future<MiContexto> miContexto();
+  Future<MiPerfil> miPerfil();
+  Future<void> guardarMiPerfil(String nombre, String? telefono);
+  Future<void> guardarMiFoto(String? foto);
+  Future<PreferenciasCuenta> guardarPreferencias(Map<String, Object> cambios);
   Future<PanelDocente> panelDocente();
   Future<String> crearCurso(String titulo, String descripcion);
   Future<void> publicarCurso(String cursoId);
@@ -244,6 +249,20 @@ class ApiLms implements RepositorioLms {
 
   @override
   Future<MiContexto> miContexto() async => MiContexto.fromJson(await _pedir('GET', '/v1/instituciones/$_inst/yo'));
+
+  @override
+  Future<MiPerfil> miPerfil() async => MiPerfil.fromJson(await _pedir('GET', '/v1/instituciones/$_inst/mi-perfil'));
+
+  @override
+  Future<void> guardarMiPerfil(String nombre, String? telefono) =>
+      _pedir('POST', '/v1/mi-perfil', cuerpo: {'nombre': nombre.trim(), 'telefono': telefono?.trim()});
+
+  @override
+  Future<void> guardarMiFoto(String? foto) => _pedir('POST', '/v1/mi-perfil/foto', cuerpo: {'foto': foto});
+
+  @override
+  Future<PreferenciasCuenta> guardarPreferencias(Map<String, Object> cambios) async =>
+      PreferenciasCuenta.fromJson(await _pedir('POST', '/v1/mi-perfil/preferencias', cuerpo: cambios));
 
   @override
   Future<PanelDocente> panelDocente() async =>

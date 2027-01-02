@@ -35,6 +35,28 @@ class _SubidorWeb implements SubidorArchivos {
   }
 
   @override
+  Future<String> fotoAchicada(ArchivoElegido archivo, {int lado = 256}) async {
+    final f = archivo.nativo as web.File;
+    final url = web.URL.createObjectURL(f);
+    try {
+      final img = web.HTMLImageElement()..src = url;
+      await img.decode().toDart;
+      final (w, h) = (img.naturalWidth, img.naturalHeight);
+      if (w == 0 || h == 0) throw StateError('No se pudo leer la imagen.');
+      final corte = w < h ? w : h;
+      final lienzo = web.HTMLCanvasElement()
+        ..width = lado
+        ..height = lado;
+      final ctx = lienzo.getContext('2d') as web.CanvasRenderingContext2D;
+      ctx.drawImage(img, (w - corte) / 2, (h - corte) / 2, corte, corte, 0, 0, lado, lado);
+      // Se dibuja de nuevo: la foto sale sin los datos EXIF (ubicación, equipo).
+      return lienzo.toDataURL('image/jpeg', 0.82.toJS);
+    } finally {
+      web.URL.revokeObjectURL(url);
+    }
+  }
+
+  @override
   Future<String?> enviar(
     String url,
     ArchivoElegido archivo, {

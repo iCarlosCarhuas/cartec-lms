@@ -347,6 +347,7 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             cursos: Arc::new(FalsosCursos(reg.clone())),
             pedidos: Arc::new(FalsosPedidos(reg.clone())),
             matricula: Arc::new(FalsaMatricula(reg.clone())),
+            cuenta: Arc::new(FalsaCuenta(reg.clone())),
         },
         reg,
     )
@@ -1193,4 +1194,40 @@ async fn matricula_valida_antes_de_llamar_a_la_base() {
         l.asignar_curso_alumno(&ctx(), Uuid::nil(), Uuid::nil(), Uuid::nil(), Some("borrar")).await,
         Err(ErrorDominio::Validacion(_))
     ));
+}
+
+struct FalsaCuenta(Arc<Registro>);
+#[async_trait]
+impl RepositorioCuenta for FalsaCuenta {
+    async fn llamar(&self, _: &Contexto, op: OpCuenta, args: serde_json::Value) -> Resultado<serde_json::Value> {
+        self.0.anotar(format!("{}:{}", op.funcion(), args));
+        Ok(serde_json::Value::Null)
+    }
+}
+
+#[tokio::test]
+async fn perfil_valida_antes_de_llamar_a_la_base() {
+    let (lms, reg) = lms(true, 1, false);
+    let c = ctx();
+    assert!(matches!(lms.guardar_mi_perfil(&c, "A", None).await, Err(ErrorDominio::Regla(ReglaIncumplida::NombreInvalido))));
+    assert!(matches!(
+        lms.guardar_mi_perfil(&c, "Ana Pérez", Some("llámame")).await,
+        Err(ErrorDominio::Regla(ReglaIncumplida::TelefonoInvalido))
+    ));
+    assert!(matches!(lms.guardar_mi_foto(&c, Some("https://x/y.png")).await, Err(ErrorDominio::Regla(ReglaIncumplida::FotoInvalida))));
+    assert!(matches!(
+        lms.guardar_preferencias(&c, &serde_json::json!({"es_admin": true})).await,
+        Err(ErrorDominio::Regla(ReglaIncumplida::PreferenciaInvalida))
+    ));
+    assert!(reg.vistas().iter().all(|l| !l.starts_with("guardar_")), "nada llegó a la base");
+    lms.guardar_mi_perfil(&c, "  Ana Pérez ", Some(" +51 987 654 321 ")).await.unwrap();
+    lms.guardar_preferencias(&c, &serde_json::json!({"tema": "oscuro"})).await.unwrap();
+    assert!(reg
+        .vistas()
+        .iter()
+        .any(|l| l.starts_with("guardar_mi_perfil:") && l.contains("\"Ana Pérez\"") && l.contains("+51 987 654 321")));
+    // Cambiar la contraseña: la nueva distinta y con el largo mínimo.
+    assert!(lms.cambiar_contrasena("s=1", "clave-vieja-123", "clave-vieja-123", false).await.is_err());
+    assert!(lms.cambiar_contrasena("s=1", "clave-vieja-123", "corta", false).await.is_err());
+    assert!(lms.cerrar_sesion("s=1", "id con espacios").await.is_err());
 }

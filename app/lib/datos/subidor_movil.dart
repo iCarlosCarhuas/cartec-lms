@@ -9,6 +9,10 @@ class _SubidorNoDisponible implements SubidorArchivos {
   bool get disponible => false;
 
   @override
+  Future<String> fotoAchicada(ArchivoElegido archivo, {int lado = 256}) =>
+      throw UnsupportedError('Por ahora la foto se cambia desde la versión web del aula.');
+
+  @override
   Future<List<ArchivoElegido>> elegir({required List<String> extensiones}) =>
       throw UnsupportedError('Por ahora los materiales se suben desde la versión web del aula.');
 

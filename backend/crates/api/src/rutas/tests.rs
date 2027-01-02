@@ -69,6 +69,12 @@ impl ProveedorIdentidad for Caido {
     }
 }
 #[async_trait]
+impl aplicacion::puertos::RepositorioCuenta for Caido {
+    async fn llamar(&self, _: &Contexto, _: aplicacion::puertos::OpCuenta, _: serde_json::Value) -> Resultado<serde_json::Value> {
+        caido()
+    }
+}
+#[async_trait]
 impl aplicacion::puertos::RepositorioMatricula for Caido {
     async fn llamar(&self, _: &Contexto, _: aplicacion::puertos::OpMatricula, _: serde_json::Value) -> Resultado<serde_json::Value> {
         caido()
@@ -368,6 +374,7 @@ fn app() -> axum::Router {
         cursos: Arc::new(Caido),
         pedidos: Arc::new(Caido),
         matricula: Arc::new(Caido),
+        cuenta: Arc::new(Caido),
     };
     super::router(lms, vec![])
 }

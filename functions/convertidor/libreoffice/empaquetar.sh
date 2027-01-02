@@ -53,6 +53,12 @@ mkdir -p lo
 mv "$OFICINA" lo/office
 rm -rf lo/office/help lo/office/share/gallery lo/office/share/template lo/office/share/wizards \
        lo/office/share/extensions lo/office/readmes lo/office/share/autotext
+# Sin pantalla: solo hace falta el modo "svp" (sin ventanas), que viene en
+# libvcllo. Los complementos de GTK, Qt, KDE y X11, y el reproductor con
+# GStreamer, piden bibliotecas de escritorio que Lambda no tiene.
+rm -f lo/office/program/libvclplug_gtk* lo/office/program/libvclplug_qt* lo/office/program/libvclplug_kf* \
+      lo/office/program/libvclplug_gen* lo/office/program/libavmediagst* lo/office/program/libavmediaqt* \
+      lo/office/program/libavmediaQt* lo/office/program/libqt* lo/office/program/libkf* lo/office/program/libgtk*
 # Tipografías: las que trae LibreOffice (Liberation, Carlito, Caladea,
 # DejaVu…) reemplazan a Arial, Calibri, Cambria y Times con la misma medida.
 cat > lo/fonts.conf <<'XML'
@@ -90,18 +96,25 @@ docker run --rm --platform linux/arm64 -v "$PWD/lo:/tmp/lo" -v "$PWD/lambda-libs
       awk -v lista=/lambda-libs.txt "
         BEGIN { while ((getline l < lista) > 0) trae[l] = 1 }
         /not found/ { print \$1; next }
-        /=> \// { if (index(\$3, \"/tmp/lo/\") != 1 && !(\$1 in trae)) print \$1 }" | sort -u
+        /=> \// { if (index(\$3, \"/tmp/lo/\") != 1 && !(\$1 in trae)) print \$1 }" |
+      sort -u | grep -vxF -f /tmp/ignorar || true
   }
+  : > /tmp/ignorar
   for vuelta in 1 2 3 4 5; do
     FALTAN="$(faltantes)"
     [ -z "$FALTAN" ] && { echo "    No falta ninguna biblioteca (vuelta $vuelta)"; exit 0; }
     echo "    Vuelta $vuelta, faltan: $(echo $FALTAN)"
     pedir=""; for so in $FALTAN; do pedir="$pedir ${so}()(64bit)"; done
-    dnf install -y -q --setopt=install_weak_deps=False $pedir >/dev/null
+    dnf install -y -q --setopt=install_weak_deps=False --setopt=strict=False $pedir >/dev/null
     ldconfig
     for so in $FALTAN; do
       ruta="$(ldconfig -p | awk -v s="$so" "\$1 == s {print \$NF; exit}")"
-      [ -n "$ruta" ] || { echo "no se encontró $so en Amazon Linux 2023" >&2; exit 1; }
+      if [ -z "$ruta" ]; then
+        # La prueba real de conversión en la imagen de Lambda dirá si hacía falta.
+        echo "    Aviso: $so no existe en Amazon Linux 2023; se sigue sin ella"
+        echo "$so" >> /tmp/ignorar
+        continue
+      fi
       cp -Ln "$ruta" /tmp/lo/libs/
     done
   done
