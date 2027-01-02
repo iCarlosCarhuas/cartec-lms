@@ -123,6 +123,25 @@ pub fn ingreso_out(i: dominio::identidad::Ingreso) -> serde_json::Value {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct EditarCursoIn {
+    pub titulo: String,
+    #[serde(default)]
+    pub descripcion: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EstadoCursoIn {
+    pub estado: String,
+}
+
+#[derive(Serialize)]
+pub struct DeshechoOut {
+    pub deshecho: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NuevoCursoIn {
     pub titulo: String,
     #[serde(default)]

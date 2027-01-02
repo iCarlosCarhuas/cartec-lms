@@ -166,13 +166,77 @@ class RepoFalso implements RepositorioLms {
   @override
   Future<PanelDocente> panelDocente() async => PanelDocente.fromJson({
         'contexto': {'institucion': 'Academia CARTEC', 'nombre': 'Ana', 'roles': ['docente'], 'puede_ensenar': true, 'es_admin': false},
-        'cursos': [
-          {'id': 'c1', 'titulo': 'Cinemática', 'descripcion': '', 'estado': 'publicado', 'categoria': 'Física',
-           'modulos': 2, 'lecciones': 6, 'evaluaciones': 1, 'inscritos': 12},
-          {'id': 'c9', 'titulo': 'Óptica', 'descripcion': '', 'estado': 'borrador', 'categoria': null,
-           'modulos': 0, 'lecciones': 0, 'evaluaciones': 0, 'inscritos': 0},
-        ],
+        'cursos': [for (final c in cursosDocente) if (c['eliminado'] != true) c],
       });
+
+  /// Cursos del docente, con papelera y deshacer en memoria (como la base).
+  final List<Map<String, dynamic>> cursosDocente = [
+    {'id': 'c1', 'titulo': 'Cinemática', 'descripcion': '', 'estado': 'publicado', 'categoria': 'Física',
+     'modulos': 2, 'lecciones': 6, 'evaluaciones': 1, 'inscritos': 12},
+    {'id': 'c9', 'titulo': 'Óptica', 'descripcion': '', 'estado': 'borrador', 'categoria': null,
+     'modulos': 0, 'lecciones': 0, 'evaluaciones': 0, 'inscritos': 0},
+  ];
+  final List<(String, Map<String, dynamic>)> _historial = [];
+  Map<String, dynamic> _cursoDocente(String id) => cursosDocente.firstWhere((c) => c['id'] == id);
+  void _guardarVersion(String id) => _historial.add((id, Map.of(_cursoDocente(id))));
+
+  @override
+  Future<void> editarCurso(String cursoId, String titulo, String descripcion) async {
+    llamadas.add('editarCurso:$cursoId:${titulo.trim()}');
+    _guardarVersion(cursoId);
+    _cursoDocente(cursoId)
+      ..['titulo'] = titulo.trim()
+      ..['descripcion'] = descripcion.trim();
+  }
+
+  @override
+  Future<void> cambiarEstadoCurso(String cursoId, String estado) async {
+    llamadas.add('estadoCurso:$cursoId:$estado');
+    _guardarVersion(cursoId);
+    _cursoDocente(cursoId)['estado'] = estado;
+  }
+
+  @override
+  Future<void> eliminarCurso(String cursoId) async {
+    llamadas.add('eliminarCurso:$cursoId');
+    _guardarVersion(cursoId);
+    _cursoDocente(cursoId)['eliminado'] = true;
+  }
+
+  @override
+  Future<void> restaurarCurso(String cursoId) async {
+    llamadas.add('restaurarCurso:$cursoId');
+    _guardarVersion(cursoId);
+    _cursoDocente(cursoId)['eliminado'] = false;
+  }
+
+  @override
+  Future<String> deshacerCurso(String cursoId) async {
+    llamadas.add('deshacerCurso:$cursoId');
+    final i = _historial.lastIndexWhere((h) => h.$1 == cursoId);
+    if (i < 0) throw const ErrorLms(422, 'SIN_CAMBIOS', 'No hay nada que deshacer en este curso.');
+    final (_, antes) = _historial.removeAt(i);
+    final c = _cursoDocente(cursoId)
+      ..clear()
+      ..addAll(antes);
+    return c['eliminado'] == true ? 'restaurar' : 'eliminar';
+  }
+
+  @override
+  Future<List<CursoEnPapelera>> papelera() async => [
+        for (final c in cursosDocente)
+          if (c['eliminado'] == true)
+            CursoEnPapelera.fromJson({
+              'curso_id': c['id'], 'titulo': c['titulo'], 'estado': c['estado'],
+              'eliminado_en': '2027-01-02T12:00:00Z', 'inscritos': c['inscritos'],
+            }),
+      ];
+
+  @override
+  Future<void> eliminarCursoDefinitivo(String cursoId) async {
+    llamadas.add('definitivo:$cursoId');
+    cursosDocente.removeWhere((c) => c['id'] == cursoId);
+  }
 
   @override
   Future<List<MiCurso>> miAprendizaje() async => [

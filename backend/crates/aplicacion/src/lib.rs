@@ -7,6 +7,7 @@
 
 mod acceso;
 pub mod casos_de_uso;
+mod cursos;
 mod ejercicios;
 mod gestion;
 mod materiales;

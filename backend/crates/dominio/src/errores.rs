@@ -34,6 +34,10 @@ pub enum ReglaIncumplida {
     SinCuenta,
     AlmacenNoActivado,
     DemasiadasAperturas,
+    CursoEnPapelera,
+    CursoConAlumnos,
+    CursoFueraDePapelera,
+    SinCambios,
 }
 
 impl ReglaIncumplida {
@@ -65,6 +69,10 @@ impl ReglaIncumplida {
             Self::SinCuenta => "SIN_CUENTA",
             Self::AlmacenNoActivado => "ALMACEN_NO_ACTIVADO",
             Self::DemasiadasAperturas => "DEMASIADAS_APERTURAS",
+            Self::CursoEnPapelera => "CURSO_EN_PAPELERA",
+            Self::CursoConAlumnos => "CURSO_CON_ALUMNOS",
+            Self::CursoFueraDePapelera => "CURSO_FUERA_DE_PAPELERA",
+            Self::SinCambios => "SIN_CAMBIOS",
         }
     }
 
@@ -96,6 +104,12 @@ impl ReglaIncumplida {
             Self::PlanInvalido => "Ese plan no existe o está desactivado. Elige otro.",
             Self::CorreoEnlazado => "Esa persona ya creó su cuenta con este correo: no se puede cambiar.",
             Self::SinCuenta => "Ese correo todavía no tiene cuenta. Pide a la persona que la cree y vuelve a intentarlo.",
+            Self::CursoEnPapelera => "Este curso está en la papelera. Restáuralo para cambiarlo.",
+            Self::CursoConAlumnos => {
+                "Este curso tuvo alumnos inscritos: no se borra para siempre, para no perder sus notas ni certificados. Puede quedarse en la papelera."
+            }
+            Self::CursoFueraDePapelera => "Primero manda el curso a la papelera.",
+            Self::SinCambios => "No hay nada que deshacer en este curso.",
             Self::DemasiadasAperturas => "Abriste muchos materiales en poco tiempo. Espera un rato y vuelve a intentarlo.",
             Self::AlmacenNoActivado => "La subida de archivos todavía no está activada en esta academia. Mientras tanto, puedes poner videos de YouTube o Vimeo en las lecciones.",
         }
@@ -130,6 +144,10 @@ impl ReglaIncumplida {
             Self::SinCuenta,
             Self::AlmacenNoActivado,
             Self::DemasiadasAperturas,
+            Self::CursoEnPapelera,
+            Self::CursoConAlumnos,
+            Self::CursoFueraDePapelera,
+            Self::SinCambios,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

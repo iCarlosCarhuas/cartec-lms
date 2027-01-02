@@ -220,7 +220,8 @@ class EstadoError extends StatelessWidget {
 }
 
 /// Mensaje corto abajo de la pantalla.
-void avisar(BuildContext context, Object mensajeOError, {bool exito = false}) {
+/// Con [deshacer], el aviso dura más y trae el botón "Deshacer".
+void avisar(BuildContext context, Object mensajeOError, {bool exito = false, VoidCallback? deshacer}) {
   final texto = switch (mensajeOError) {
     String s => s,
     ErrorLms e => e.mensaje,
@@ -230,6 +231,10 @@ void avisar(BuildContext context, Object mensajeOError, {bool exito = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
+      duration: deshacer == null ? const Duration(seconds: 4) : const Duration(seconds: 10),
+      action: deshacer == null
+          ? null
+          : SnackBarAction(label: 'Deshacer', textColor: ColoresCartec.doradoClaro, onPressed: deshacer),
       content: Row(children: [
         Icon(exito ? Icons.check_circle : Icons.info_outline, color: ColoresCartec.doradoClaro),
         const SizedBox(width: Espacio.m),

@@ -246,6 +246,18 @@ class CursoGestionado {
   bool get publicado => estado == 'publicado';
 }
 
+/// Un curso en la papelera: se puede restaurar tal cual.
+class CursoEnPapelera {
+  final String id, titulo, estado, eliminadoEn;
+  final int inscritos;
+  CursoEnPapelera.fromJson(Map<String, dynamic> j)
+      : id = j['curso_id'] as String,
+        titulo = j['titulo'] as String,
+        estado = j['estado'] as String,
+        eliminadoEn = j['eliminado_en'] as String,
+        inscritos = (j['inscritos'] as num).toInt();
+}
+
 class PanelDocente {
   final MiContexto contexto;
   final List<CursoGestionado> cursos;
@@ -254,6 +266,7 @@ class PanelDocente {
         cursos = (j['cursos'] as List).map((c) => CursoGestionado.fromJson(c as Map<String, dynamic>)).toList();
   int get totalInscritos => cursos.fold(0, (s, c) => s + c.inscritos);
   int get publicados => cursos.where((c) => c.publicado).length;
+  int get borradores => cursos.where((c) => c.estado == 'borrador').length;
 }
 
 class NotaAlumno {

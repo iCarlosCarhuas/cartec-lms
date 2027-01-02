@@ -29,6 +29,15 @@ abstract class RepositorioLms {
   Future<PanelDocente> panelDocente();
   Future<String> crearCurso(String titulo, String descripcion);
   Future<void> publicarCurso(String cursoId);
+  Future<void> editarCurso(String cursoId, String titulo, String descripcion);
+  /// 'borrador' o 'archivado' (publicar va por [publicarCurso]).
+  Future<void> cambiarEstadoCurso(String cursoId, String estado);
+  Future<void> eliminarCurso(String cursoId);
+  Future<void> restaurarCurso(String cursoId);
+  /// Vuelve el curso a como estaba antes del último cambio.
+  Future<String> deshacerCurso(String cursoId);
+  Future<List<CursoEnPapelera>> papelera();
+  Future<void> eliminarCursoDefinitivo(String cursoId);
   Future<String> crearModulo(String cursoId, String titulo);
   Future<void> eliminarModulo(String moduloId);
   Future<String> crearLeccion(String moduloId,
@@ -114,8 +123,10 @@ class ApiLms implements RepositorioLms {
       final uri = _uri(ruta, q);
       final peticion = switch (metodo) {
         'POST' => _http.post(uri, headers: cabeceras, body: jsonEncode(cuerpo ?? {})),
+        'PATCH' => _http.patch(uri, headers: cabeceras, body: jsonEncode(cuerpo ?? {})),
         'DELETE' => _http.delete(uri, headers: cabeceras),
-        _ => _http.get(uri, headers: cabeceras),
+        'GET' => _http.get(uri, headers: cabeceras),
+        _ => throw ArgumentError('Método HTTP no soportado: $metodo'),
       };
       return peticion.timeout(_tiempo);
     }
@@ -221,6 +232,31 @@ class ApiLms implements RepositorioLms {
 
   @override
   Future<void> publicarCurso(String cursoId) => _pedir('POST', '/v1/cursos/$cursoId/publicar');
+
+  @override
+  Future<void> editarCurso(String cursoId, String titulo, String descripcion) =>
+      _pedir('PATCH', '/v1/cursos/$cursoId', cuerpo: {'titulo': titulo.trim(), 'descripcion': descripcion.trim()});
+
+  @override
+  Future<void> cambiarEstadoCurso(String cursoId, String estado) =>
+      _pedir('POST', '/v1/cursos/$cursoId/estado', cuerpo: {'estado': estado});
+
+  @override
+  Future<void> eliminarCurso(String cursoId) => _pedir('DELETE', '/v1/cursos/$cursoId');
+
+  @override
+  Future<void> restaurarCurso(String cursoId) => _pedir('POST', '/v1/cursos/$cursoId/restaurar');
+
+  @override
+  Future<String> deshacerCurso(String cursoId) async =>
+      ((await _pedir('POST', '/v1/cursos/$cursoId/deshacer')) as Map<String, dynamic>)['deshecho'] as String;
+
+  @override
+  Future<List<CursoEnPapelera>> papelera() async =>
+      _lista(await _pedir('GET', '/v1/instituciones/$_inst/papelera'), CursoEnPapelera.fromJson);
+
+  @override
+  Future<void> eliminarCursoDefinitivo(String cursoId) => _pedir('DELETE', '/v1/cursos/$cursoId/definitivo');
 
   @override
   Future<String> crearModulo(String cursoId, String titulo) async =>

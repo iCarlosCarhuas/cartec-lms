@@ -100,6 +100,20 @@ pub trait RepositorioCatalogo: Send + Sync {
     async fn reporte(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<FilaReporte>>;
 }
 
+/// Cursos: editar, estado, papelera y deshacer (migración 17).
+#[async_trait]
+pub trait RepositorioCursos: Send + Sync {
+    async fn editar(&self, ctx: &Contexto, curso: CursoId, nuevo: &NuevoCurso) -> Resultado<()>;
+    /// Solo "borrador" o "archivado"; publicar va por el catálogo.
+    async fn cambiar_estado(&self, ctx: &Contexto, curso: CursoId, estado: &str) -> Resultado<()>;
+    async fn eliminar(&self, ctx: &Contexto, curso: CursoId) -> Resultado<()>;
+    async fn restaurar(&self, ctx: &Contexto, curso: CursoId) -> Resultado<()>;
+    /// Devuelve qué se deshizo: editar, estado, eliminar o restaurar.
+    async fn deshacer(&self, ctx: &Contexto, curso: CursoId) -> Resultado<String>;
+    async fn papelera(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<serde_json::Value>;
+    async fn eliminar_definitivo(&self, ctx: &Contexto, curso: CursoId) -> Resultado<()>;
+}
+
 #[async_trait]
 pub trait RepositorioAprendizaje: Send + Sync {
     async fn inscribir(&self, ctx: &Contexto, curso: CursoId) -> Resultado<InscripcionId>;

@@ -343,6 +343,7 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             notificador: f,
             ejercicios: Arc::new(FalsosEjercicios { reg: reg.clone(), cupo: Mutex::new(0) }),
             generador: Arc::new(crate::puertos::GeneradorApagado),
+            cursos: Arc::new(FalsosCursos(reg.clone())),
         },
         reg,
     )
@@ -975,4 +976,66 @@ async fn con_cupo_las_variantes_quedan_en_borrador_y_sin_copias_del_original() {
         Err(ErrorDominio::Validacion(_))
     ));
     assert!(l.revisar_ejercicio(&ctx(), Uuid::nil(), "z").await.is_err());
+}
+
+// ----------------------------------------------------------------------
+// Mis cursos: editar, estado, papelera, deshacer
+// ----------------------------------------------------------------------
+
+struct FalsosCursos(Arc<Registro>);
+
+#[async_trait]
+impl RepositorioCursos for FalsosCursos {
+    async fn editar(&self, _: &Contexto, _: CursoId, n: &NuevoCurso) -> Resultado<()> {
+        self.0.anotar(format!("editar:{}", n.titulo));
+        Ok(())
+    }
+    async fn cambiar_estado(&self, _: &Contexto, _: CursoId, e: &str) -> Resultado<()> {
+        self.0.anotar(format!("estado:{e}"));
+        Ok(())
+    }
+    async fn eliminar(&self, _: &Contexto, _: CursoId) -> Resultado<()> {
+        self.0.anotar("papelera");
+        Ok(())
+    }
+    async fn restaurar(&self, _: &Contexto, _: CursoId) -> Resultado<()> {
+        self.0.anotar("restaurar");
+        Ok(())
+    }
+    async fn deshacer(&self, _: &Contexto, _: CursoId) -> Resultado<String> {
+        Ok("eliminar".into())
+    }
+    async fn papelera(&self, _: &Contexto, _: TenantId) -> Resultado<serde_json::Value> {
+        Ok(serde_json::json!([]))
+    }
+    async fn eliminar_definitivo(&self, _: &Contexto, _: CursoId) -> Resultado<()> {
+        self.0.anotar("definitivo");
+        Err(ErrorDominio::Regla(ReglaIncumplida::CursoConAlumnos))
+    }
+}
+
+#[tokio::test]
+async fn editar_curso_valida_el_titulo_antes_de_ir_a_la_base() {
+    let (l, reg) = lms(true, 1, false);
+    assert!(matches!(l.editar_curso(&ctx(), CursoId(Uuid::nil()), "x", "").await, Err(ErrorDominio::Validacion(_))));
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("editar:")));
+    l.editar_curso(&ctx(), CursoId(Uuid::nil()), "  Óptica geométrica ", "Lentes").await.unwrap();
+    assert!(reg.vistas().contains(&"editar:Óptica geométrica".to_string()));
+}
+
+#[tokio::test]
+async fn estado_de_curso_solo_borrador_archivado_o_publicado() {
+    let (l, reg) = lms(true, 1, false);
+    l.cambiar_estado_curso(&ctx(), CursoId(Uuid::nil()), "archivado").await.unwrap();
+    assert!(reg.vistas().contains(&"estado:archivado".to_string()));
+    assert!(matches!(l.cambiar_estado_curso(&ctx(), CursoId(Uuid::nil()), "oculto").await, Err(ErrorDominio::Validacion(_))));
+}
+
+#[tokio::test]
+async fn borrar_para_siempre_no_toca_el_almacen_si_la_base_lo_rechaza() {
+    let (l, reg) = lms(true, 1, false);
+    let e = l.eliminar_curso_definitivo(&ctx(), CursoId(Uuid::nil())).await;
+    assert_eq!(e, Err(ErrorDominio::Regla(ReglaIncumplida::CursoConAlumnos)));
+    assert!(reg.vistas().contains(&"definitivo".to_string()));
+    assert!(!reg.vistas().contains(&"eliminar_objeto".to_string()));
 }

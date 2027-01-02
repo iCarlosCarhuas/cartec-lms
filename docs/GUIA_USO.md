@@ -66,6 +66,16 @@ Hasta activarlo, la base no te deja administrar (tu rol de docente sí sigue). D
 6. **Notas**: avance, intentos y mejor nota de cada alumno. **Copiar como tabla** para pegar en Excel.
 7. **Materiales → Quién abrió**: cuántas veces abrió cada alumno los materiales en los últimos 7 días. Si alguien aparece con "Revisar", puede estar descargando todo para repartirlo.
 
+### Mis cursos: editar, archivar, papelera y deshacer (docente)
+
+En cada tarjeta, el botón ⋮ tiene: **Ver como alumno**, **Editar título y
+descripción**, **Publicar**, **Pasar a borrador**, **Archivar** y **Enviar a
+la papelera**. Después de cada acción sale un aviso con **Deshacer**, que
+vuelve el curso a como estaba (funciona aunque recargues la página).
+- La papelera no borra nada: el curso deja de verse y se restaura tal cual.
+- **Borrar para siempre** (solo admin) se hace desde la Papelera y solo si
+  nadie se inscribió nunca, para no perder notas ni certificados.
+
 ### Práctica y refuerzo (docente)
 
 En el editor del curso, "Práctica y refuerzo":

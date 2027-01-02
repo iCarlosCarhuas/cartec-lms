@@ -69,6 +69,31 @@ impl ProveedorIdentidad for Caido {
     }
 }
 #[async_trait]
+impl aplicacion::puertos::RepositorioCursos for Caido {
+    async fn editar(&self, _: &Contexto, _: dominio::ids::CursoId, _: &dominio::catalogo::NuevoCurso) -> Resultado<()> {
+        caido()
+    }
+    async fn cambiar_estado(&self, _: &Contexto, _: dominio::ids::CursoId, _: &str) -> Resultado<()> {
+        caido()
+    }
+    async fn eliminar(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<()> {
+        caido()
+    }
+    async fn restaurar(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<()> {
+        caido()
+    }
+    async fn deshacer(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<String> {
+        caido()
+    }
+    async fn papelera(&self, _: &Contexto, _: dominio::ids::TenantId) -> Resultado<serde_json::Value> {
+        caido()
+    }
+    async fn eliminar_definitivo(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<()> {
+        caido()
+    }
+}
+
+#[async_trait]
 impl aplicacion::puertos::RepositorioEjercicios for Caido {
     async fn del_curso(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<serde_json::Value> {
         caido()
@@ -291,6 +316,7 @@ fn app() -> axum::Router {
         notificador: c.clone(),
         ejercicios: c,
         generador: Arc::new(aplicacion::puertos::GeneradorApagado),
+        cursos: Arc::new(Caido),
     };
     super::router(lms, vec![])
 }

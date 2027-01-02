@@ -82,7 +82,12 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/instituciones/{slug}/miembros/{usuario}/roles", post(asignar_rol))
         .route("/v1/instituciones/{slug}/miembros/{usuario}/roles/{rol}", delete(quitar_rol))
         // Cursos y lecciones
-        .route("/v1/cursos/{curso}", get(detalle_curso))
+        .route("/v1/cursos/{curso}", get(detalle_curso).patch(editar_curso).delete(eliminar_curso))
+        .route("/v1/cursos/{curso}/estado", post(estado_curso))
+        .route("/v1/cursos/{curso}/restaurar", post(restaurar_curso))
+        .route("/v1/cursos/{curso}/deshacer", post(deshacer_curso))
+        .route("/v1/cursos/{curso}/definitivo", delete(eliminar_curso_definitivo))
+        .route("/v1/instituciones/{slug}/papelera", get(papelera))
         .route("/v1/cursos/{curso}/publicar", post(publicar_curso))
         .route("/v1/cursos/{curso}/modulos", post(crear_modulo))
         .route("/v1/cursos/{curso}/evaluaciones", post(crear_evaluacion))
@@ -144,7 +149,7 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         api.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origenes_cors))
-                .allow_methods([Method::GET, Method::POST, Method::DELETE])
+                .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
                 .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         )
     }
@@ -289,6 +294,49 @@ async fn reporte(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) ->
 
 async fn detalle_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<DetalleOut>> {
     Ok(Json(lms.detalle_curso(&ctx, id(&curso)?).await?.into()))
+}
+
+async fn editar_curso(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<EditarCursoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.editar_curso(&ctx, id(&curso)?, &b.titulo, &b.descripcion).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn estado_curso(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<EstadoCursoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.cambiar_estado_curso(&ctx, id(&curso)?, &b.estado).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn eliminar_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_curso(&ctx, id(&curso)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restaurar_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.restaurar_curso(&ctx, id(&curso)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn deshacer_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<DeshechoOut>> {
+    Ok(Json(DeshechoOut { deshecho: lms.deshacer_cambio_curso(&ctx, id(&curso)?).await? }))
+}
+
+async fn eliminar_curso_definitivo(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_curso_definitivo(&ctx, id(&curso)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn papelera(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.cursos_en_papelera(&ctx, &slug).await?))
 }
 
 async fn publicar_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<StatusCode> {
