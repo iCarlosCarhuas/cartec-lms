@@ -8,6 +8,9 @@ t/<academia>/d/<material>/ y, al final, un manifest.json que la API lee.
 * PDF  -> una imagen JPEG por página, partida en mosaicos (2 x 2). El aula
           los dibuja juntos con la marca de agua encima. El PDF nunca llega
           al navegador del alumno.
+* Word, PowerPoint y Excel -> PDF con LibreOffice (va comprimido dentro
+          del zip y se descomprime en /tmp la primera vez) -> lo mismo que
+          un PDF. El original tampoco llega al navegador del alumno.
 * MP4  -> HLS cifrado con AES-128: trozos de 6 s que solo se pueden
           descifrar con una llave que la API entrega a quien tiene acceso.
           Si el video ya viene en H.264/AAC (lo normal) solo se corta, sin
@@ -33,7 +36,7 @@ from dataclasses import dataclass
 
 # Patrón de las claves que crea la API: t/<tenant>/c/<curso>/<material>.<ext>
 CLAVE = re.compile(
-    r"^t/(?P<tenant>[0-9a-f-]{36})/c/(?P<curso>[0-9a-f-]{36})/(?P<material>[0-9a-f-]{36})\.(?P<ext>pdf|mp4)$"
+    r"^t/(?P<tenant>[0-9a-f-]{36})/c/(?P<curso>[0-9a-f-]{36})/(?P<material>[0-9a-f-]{36})\.(?P<ext>pdf|mp4|docx|pptx|xlsx)$"
 )
 
 MAX_PAGINAS = 300
@@ -110,6 +113,59 @@ def mosaicos_de_pdf(ruta_pdf: str, carpeta: str) -> list[dict]:
         return paginas
     finally:
         doc.close()
+
+
+# ----------------------------------------------------------------------
+# Word, PowerPoint y Excel -> PDF (LibreOffice)
+# ----------------------------------------------------------------------
+
+OFIMATICA = {"docx", "pptx", "xlsx"}
+LO_COMPRIMIDO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lo.tar.xz")
+LO_DIR = os.path.join(tempfile.gettempdir(), "lo")
+MAX_SEGUNDOS_OFIMATICA = 240
+
+
+def libreoffice() -> str:
+    """Descomprime LibreOffice en /tmp si hace falta (la primera vez tras
+    un rato sin uso: unos 20-30 s) y devuelve la ruta de soffice."""
+    import tarfile
+
+    soffice = os.path.join(LO_DIR, "office", "program", "soffice")
+    if os.access(soffice, os.X_OK):
+        return soffice
+    if not os.path.exists(LO_COMPRIMIDO):
+        raise RuntimeError("este convertidor no trae LibreOffice")
+    temporal = LO_DIR + ".parcial"
+    shutil.rmtree(temporal, ignore_errors=True)
+    os.makedirs(temporal)
+    with tarfile.open(LO_COMPRIMIDO, "r:xz") as t:
+        t.extractall(temporal, filter="tar")  # sin rutas absolutas ni "..", conserva permisos
+    shutil.rmtree(LO_DIR, ignore_errors=True)
+    os.rename(os.path.join(temporal, "lo"), LO_DIR)
+    shutil.rmtree(temporal, ignore_errors=True)
+    return soffice
+
+
+def pdf_de_ofimatica(ruta: str, carpeta: str) -> str:
+    """Pasa un .docx, .pptx o .xlsx a PDF. Sin red ni macros."""
+    soffice = libreoffice()
+    entorno = {
+        **os.environ,
+        "HOME": tempfile.gettempdir(),
+        "LD_LIBRARY_PATH": os.path.join(LO_DIR, "libs"),
+        "FONTCONFIG_FILE": os.path.join(LO_DIR, "fonts.conf"),
+        "SAL_USE_VCLPLUGIN": "svp",
+    }
+    perfil = "file://" + os.path.join(tempfile.gettempdir(), "lo-perfil")
+    r = subprocess.run(
+        [soffice, "--headless", "--norestore", "--nologo", "--nolockcheck", "--nodefault",
+         f"-env:UserInstallation={perfil}", "--convert-to", "pdf", "--outdir", carpeta, ruta],
+        capture_output=True, text=True, env=entorno, timeout=MAX_SEGUNDOS_OFIMATICA,
+    )
+    salida = os.path.join(carpeta, os.path.splitext(os.path.basename(ruta))[0] + ".pdf")
+    if r.returncode != 0 or not os.path.exists(salida):
+        raise RuntimeError("LibreOffice no pudo convertirlo: " + (r.stderr or r.stdout)[-300:])
+    return salida
 
 
 # ----------------------------------------------------------------------
@@ -204,7 +260,11 @@ def convertir(o: Objeto, s3=None) -> dict:
         s3.download_file(o.bucket, o.clave, entrada)
         salida = os.path.join(trabajo, "salida")
         os.makedirs(salida)
-        if o.ext == "pdf":
+        if o.ext == "pdf" or o.ext in OFIMATICA:
+            if o.ext in OFIMATICA:
+                pdfs = os.path.join(trabajo, "pdf")
+                os.makedirs(pdfs)
+                entrada = pdf_de_ofimatica(entrada, pdfs)
             paginas = mosaicos_de_pdf(entrada, salida)
             for p in paginas:
                 for m in p["mosaicos"]:

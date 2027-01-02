@@ -170,7 +170,18 @@ class _PantallaVideoState extends State<PantallaVideo> {
     } else if (m.categoria == 'imagen') {
       vista = Image.network(url, fit: BoxFit.contain);
     } else {
-      return const EstadoVacio(icono: Icons.description_outlined, titulo: 'Este material se descarga desde el curso');
+      // Word, PowerPoint o Excel que no se pudo proteger: se baja (el
+      // enlace vence en 2 minutos).
+      return EstadoVacio(
+        icono: Icons.description_outlined,
+        titulo: 'Este archivo se descarga',
+        mensaje: 'No se pudo preparar la versión para ver aquí.',
+        accion: FilledButton.icon(
+          onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank'),
+          icon: const Icon(Icons.download),
+          label: const Text('Descargar'),
+        ),
+      );
     }
     return Card(clipBehavior: Clip.antiAlias, child: MarcaDeAgua(texto: e.marcaAgua, child: vista));
   }

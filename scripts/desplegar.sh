@@ -186,6 +186,12 @@ python3 -m pip install --quiet --disable-pip-version-check --no-compile --target
   --platform manylinux2014_aarch64 --implementation cp --python-version 3.12 --only-binary=:all: \
   -r functions/convertidor/requirements.txt
 cp functions/convertidor/convertir.py functions/convertidor/build/
+# LibreOffice recortado (lo arma functions/convertidor/libreoffice/empaquetar.sh).
+# Sin él, Word, PowerPoint y Excel se siguen descargando como antes.
+if [ -f functions/convertidor/lo.tar.xz ]; then
+  cp functions/convertidor/lo.tar.xz functions/convertidor/build/
+fi
+echo "    Convertidor: $(du -sh functions/convertidor/build | cut -f1) descomprimido (Lambda admite 250 MB)"
 
 echo "==> 4/5 Desplegando la Lambda"
 (cd functions && sam deploy --template-file template.yaml --stack-name "cartec-lms-api-$ENTORNO" \

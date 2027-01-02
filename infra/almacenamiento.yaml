@@ -75,6 +75,16 @@ Resources:
             - Event: s3:ObjectCreated:*
               Function: !Ref ConvertidorArn
               Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .mp4 }] } }
+            # Word, PowerPoint y Excel: LibreOffice los pasa a PDF y luego a páginas.
+            - Event: s3:ObjectCreated:*
+              Function: !Ref ConvertidorArn
+              Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .docx }] } }
+            - Event: s3:ObjectCreated:*
+              Function: !Ref ConvertidorArn
+              Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .pptx }] } }
+            - Event: s3:ObjectCreated:*
+              Function: !Ref ConvertidorArn
+              Filter: { S3Key: { Rules: [{ Name: prefix, Value: t/ }, { Name: suffix, Value: .xlsx }] } }
         - !Ref AWS::NoValue
       LifecycleConfiguration:
         Rules:

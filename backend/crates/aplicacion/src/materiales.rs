@@ -71,7 +71,7 @@ fn ahora() -> u64 {
 
 /// ¿Este material tiene versión protegida? PDF → páginas, MP4 → HLS.
 fn convertible(m: &Material) -> bool {
-    matches!((m.categoria, m.clave.extension()), (Categoria::Documento, "pdf") | (Categoria::Video, "mp4"))
+    matches!((m.categoria, m.clave.extension()), (Categoria::Documento, "pdf" | "docx" | "pptx" | "xlsx") | (Categoria::Video, "mp4"))
 }
 
 /// Lee el manifest.json que escribe el convertidor (functions/convertidor).

@@ -60,7 +60,10 @@ class MaterialCurso {
         estado = j['estado'] as String;
   bool get esVideo => categoria == 'video';
   /// Se mira dentro del aula, con marca de agua (no se descarga).
-  bool get seVeEnElAula => esVideo || categoria == 'imagen' || tipoMime == 'application/pdf';
+  /// Video, imagen, PDF, Word, PowerPoint y Excel se ven en el aula (los de
+  /// Office ya convertidos a páginas con marca de agua).
+  bool get seVeEnElAula => esVideo || categoria == 'imagen' || tipoMime == 'application/pdf' || esOfimatica;
+  bool get esOfimatica => tipoMime.startsWith('application/vnd.openxmlformats-officedocument.');
   bool get listo => estado == 'listo';
 }
 

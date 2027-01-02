@@ -137,5 +137,22 @@ jobs:
           cargo lambda --version
           sam --version
 
+      # LibreOffice para ver Word, PowerPoint y Excel protegidos (0 USD: va
+      # dentro del zip del convertidor). Se arma una vez por versión y se
+      # guarda en la caché de GitHub; la prueba corre en la imagen de Lambda.
+      - name: QEMU para probar LibreOffice en la imagen de Lambda arm64
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Caché de LibreOffice
+        id: cache-lo
+        uses: actions/cache@v4
+        with:
+          path: functions/convertidor/lo.tar.xz
+          key: libreoffice-${{ hashFiles('functions/convertidor/libreoffice/**') }}-v1
+      - name: Armar LibreOffice recortado (oficial, aarch64)
+        if: steps.cache-lo.outputs.cache-hit != 'true'
+        run: functions/convertidor/libreoffice/empaquetar.sh functions/convertidor/lo.tar.xz
+
       - name: Desplegar a preview
         run: bash scripts/desplegar.sh preview

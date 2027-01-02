@@ -14,3 +14,4 @@ samconfig.toml
 functions/convertidor/build/
 __pycache__/
 .pytest_cache/
+functions/convertidor/lo.tar.xz

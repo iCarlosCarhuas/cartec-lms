@@ -99,3 +99,15 @@ def test_error_queda_en_el_manifest():
     d = convertir.convertir(convertir.objeto_de_evento(evento(clave)), s3)
     assert d["estado"] == "error"
     assert b'"error"' in s3.objetos[f"t/{T}/d/{M}/manifest.json"]
+
+
+def test_ofimatica_acepta_su_clave_y_sin_libreoffice_deja_el_motivo(monkeypatch):
+    for ext in ("docx", "pptx", "xlsx"):
+        assert convertir.objeto_de_evento(evento(f"t/{T}/c/{C}/{M}.{ext}")).ext == ext
+    assert convertir.objeto_de_evento(evento(f"t/{T}/c/{C}/{M}.exe")) is None
+    monkeypatch.setattr(convertir, "LO_COMPRIMIDO", "/no/existe/lo.tar.xz")
+    monkeypatch.setattr(convertir, "LO_DIR", tempfile.mkdtemp())
+    clave = f"t/{T}/c/{C}/{M}.pptx"
+    s3 = S3Falso({clave: b"PK\x03\x04 pptx de prueba"})
+    d = convertir.convertir(convertir.objeto_de_evento(evento(clave)), s3)
+    assert d["estado"] == "error" and "LibreOffice" in d["motivo"], d
