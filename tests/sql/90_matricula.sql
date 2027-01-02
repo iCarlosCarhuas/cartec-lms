@@ -32,6 +32,11 @@ begin
   -- Búsqueda sin tildes y con errores de tipeo; filtros.
   v_b := public.buscar_alumnos(v_t, 'ana alumma');
   assert exists (select 1 from jsonb_array_elements(v_b) x where x ->> 'id' = v_a::text), 'encuentra con error de tipeo';
+  assert not private.coincide('CAR-2027-0007 Beto', 'car-2027-9999'), 'un código distinto no coincide';
+  assert private.coincide('CAR-2027-0007 Beto', '0007'), 'parte del código sí';
+  assert not private.coincide('Divisibilidad Matemática', 'cinematica'), 'palabras distintas no se confunden';
+  assert private.coincide('Cinemática y caída libre', 'caida libe'), 'una letra de menos';
+  assert private.coincide('Cinemática y caída libre', 'cinem'), 'el comienzo de la palabra';
   v_b := public.buscar_alumnos(v_t, null, v_p, v_man);
   assert jsonb_array_length(v_b) = 1 and v_b -> 0 -> 'matricula' ->> 'grupo' = '5to A', 'filtro por grupo';
   v_b := public.buscar_alumnos(v_t, null, v_p, null, null, null, true);

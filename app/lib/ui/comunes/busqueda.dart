@@ -33,6 +33,29 @@ double parecido(String a, String b) {
 
 /// ¿[texto] cumple [consulta]? Cada palabra buscada tiene que estar o
 /// parecerse a una palabra del texto ("alumma" encuentra "Alumna").
+/// Distancia de edición (Levenshtein): cuántas letras hay que cambiar,
+/// poner o quitar para pasar de [a] a [b].
+int distancia(String a, String b) {
+  if (a.isEmpty) return b.length;
+  if (b.isEmpty) return a.length;
+  if ((a.length - b.length).abs() > 2) return (a.length - b.length).abs();
+  var previa = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final actual = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final costo = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      final m = actual[j - 1] + 1 < previa[j] + 1 ? actual[j - 1] + 1 : previa[j] + 1;
+      actual[j] = m < previa[j - 1] + costo ? m : previa[j - 1] + costo;
+    }
+    previa = actual;
+  }
+  return previa[b.length];
+}
+
+/// ¿El texto cumple la búsqueda? Igual que `private.coincide` en la base:
+/// cada palabra buscada está tal cual (sin tildes ni mayúsculas), o —si
+/// tiene letras y 4 o más caracteres— se parece a una palabra del texto o a
+/// su comienzo con un error (dos si tiene 8 o más). Con números, tal cual.
 bool coincide(String texto, String consulta) {
   final q = normalizar(consulta).trim();
   if (q.isEmpty) return true;
@@ -40,8 +63,13 @@ bool coincide(String texto, String consulta) {
   final palabras = donde.split(RegExp(r'[^a-z0-9@._-]+')).where((w) => w.isNotEmpty).toList();
   for (final w in q.split(RegExp(r'\s+'))) {
     if (w.isEmpty || donde.contains(w)) continue;
-    if (w.length >= 3 && palabras.any((p) => parecido(p, w) >= 0.5)) continue;
-    return false;
+    if (w.contains(RegExp(r'[0-9]')) || w.length < 4) return false;
+    final tope = w.length >= 8 ? 2 : 1;
+    final cerca = palabras.any((p) {
+      final inicio = p.length > w.length ? p.substring(0, w.length) : p;
+      return distancia(p, w) <= tope || distancia(inicio, w) <= tope;
+    });
+    if (!cerca) return false;
   }
   return true;
 }

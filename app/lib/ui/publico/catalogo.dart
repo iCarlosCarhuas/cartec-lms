@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
+import '../comunes/busqueda.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 import 'tarjeta_curso.dart';
@@ -33,16 +34,15 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
     super.dispose();
   }
 
-  /// "Debounce": esperamos 350 ms después de la última tecla para no
-  /// mandar una petición por cada letra.
+  /// "Debounce": esperamos 250 ms después de la última tecla. La búsqueda
+  /// corre aquí mismo sobre el catálogo ya cargado: sin tildes, sin
+  /// mayúsculas y perdonando una letra equivocada ("cinematica", "caida
+  /// libe"), en título, descripción, área y docentes.
   void _alEscribir(String texto) {
     _espera?.cancel();
-    _espera = Timer(const Duration(milliseconds: 350), () {
+    _espera = Timer(const Duration(milliseconds: 250), () {
       if (!mounted || texto.trim() == _consulta) return;
-      setState(() {
-        _consulta = texto.trim();
-        _clave = UniqueKey();
-      });
+      setState(() => _consulta = texto.trim());
     });
   }
 
@@ -77,11 +77,13 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
             const SizedBox(height: Espacio.l),
             VistaAsincrona<Catalogo>(
               key: _clave,
-              cargar: () => widget.dep.repo.catalogo(busqueda: _consulta),
+              cargar: () => widget.dep.repo.catalogo(),
               esqueleto: const EsqueletoTarjetas(),
               construir: (context, c, recargar) {
                 final areas = {for (final x in c.cursos) if (x.categoria != null) x.categoria!}.toList()..sort();
-                final visibles = _area == null ? c.cursos : c.cursos.where((x) => x.categoria == _area).toList();
+                final delArea = _area == null ? c.cursos : c.cursos.where((x) => x.categoria == _area).toList();
+                final visibles = filtrar(
+                    delArea, _consulta, (x) => [x.titulo, x.descripcion, x.categoria ?? '', x.autor ?? '', ...x.docentes].join(' '));
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (areas.isNotEmpty)
                     Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [

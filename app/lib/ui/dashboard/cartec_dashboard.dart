@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
+import '../comunes/busqueda.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 
@@ -70,6 +71,7 @@ class _Accesos extends StatefulWidget {
 class _AccesosState extends State<_Accesos> {
   Key _clave = UniqueKey();
   String _buscar = '';
+  String? _estado;
   final Set<String> _ocupados = {};
 
   void _recargar() => setState(() => _clave = UniqueKey());
@@ -175,12 +177,9 @@ class _AccesosState extends State<_Accesos> {
           accion: FilledButton.icon(onPressed: _nuevo, icon: const Icon(Icons.person_add_alt), label: const Text('Nuevo acceso')),
         ),
         construir: (context, todos, recargar) {
-          final q = _buscar.trim().toLowerCase();
-          final lista = q.isEmpty
-              ? todos
-              : todos
-                  .where((a) => a.codigo.toLowerCase().contains(q) || a.email.contains(q) || a.nombre.toLowerCase().contains(q))
-                  .toList();
+          // Sin tildes y perdonando una letra: "jose perz" encuentra a José Pérez.
+          final lista = filtrar(todos.where((a) => _estado == null || a.estado == _estado).toList(), _buscar,
+              (a) => '${a.codigo} ${a.email} ${a.nombre}');
           final porVencer = todos.where((a) => a.estado == 'por_vencer').length;
           final vencidos = todos.where((a) => a.estado == 'vencido').length;
           final vigentes = todos.where((a) => a.estado == 'vigente' || a.estado == 'por_vencer').length;
@@ -205,6 +204,23 @@ class _AccesosState extends State<_Accesos> {
                       ),
                     ),
                   ]),
+                  const SizedBox(height: Espacio.m),
+                  Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
+                    for (final (v, t) in const [
+                      (null, 'Todos'),
+                      ('vigente', 'Vigentes'),
+                      ('por_vencer', 'Por vencer'),
+                      ('vencido', 'Vencidos'),
+                      ('programado', 'Programados'),
+                      ('revocado', 'Revocados'),
+                    ])
+                      ChoiceChip(label: Text(t), selected: _estado == v, onSelected: (_) => setState(() => _estado = v)),
+                  ]),
+                  if (lista.isEmpty && (todos.isNotEmpty))
+                    const Padding(
+                      padding: EdgeInsets.only(top: Espacio.l),
+                      child: EstadoVacio(icono: Icons.search_off, titulo: 'Nadie coincide', mensaje: 'Prueba con otra palabra o quita el filtro.'),
+                    ),
                   const SizedBox(height: Espacio.l),
                   for (final a in lista) ...[
                     Card(
@@ -464,27 +480,52 @@ class _DialogoPersonaState extends State<_DialogoPersona> {
 
 // ------------------------------ Pagos ------------------------------
 
-class _Pagos extends StatelessWidget {
+class _Pagos extends StatefulWidget {
   const _Pagos({required this.dep});
   final Dependencias dep;
+  @override
+  State<_Pagos> createState() => _PagosState();
+}
+
+class _PagosState extends State<_Pagos> {
+  String _busca = '';
+  String? _metodo;
 
   @override
   Widget build(BuildContext context) => VistaAsincrona<List<PagoHistorial>>(
-        cargar: dep.repo.pagos,
+        cargar: widget.dep.repo.pagos,
         esVacio: (l) => l.isEmpty,
         vacio: const EstadoVacio(icono: Icons.receipt_long_outlined, titulo: 'Todavía no hay pagos registrados'),
-        construir: (context, pagos, recargar) {
+        construir: (context, todos, recargar) {
+          final pagos = filtrar(todos.where((p) => _metodo == null || p.metodo == _metodo).toList(), _busca,
+              (p) => [p.nombre, p.plan, _FilaPago._metodo(p.metodo), p.referencia ?? '', p.registradoPor ?? ''].join(' '));
           final total = pagos.fold<int>(0, (s, p) => s + p.montoCentimos);
+          final metodos = {for (final p in todos) p.metodo}.toList()..sort();
           return RefreshIndicator(
             onRefresh: recargar,
             child: ListView(children: [
               Contenido(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   GrillaCifras(hijos: [
-                    TarjetaCifra(icono: Icons.payments_outlined, valor: dinero(total), etiqueta: 'registrado', oscura: true),
+                    TarjetaCifra(
+                        icono: Icons.payments_outlined,
+                        valor: dinero(total),
+                        etiqueta: pagos.length == todos.length ? 'registrado' : 'en lo filtrado',
+                        oscura: true),
                     TarjetaCifra(icono: Icons.receipt_long_outlined, valor: '${pagos.length}', etiqueta: 'pagos'),
                   ]),
                   const SizedBox(height: Espacio.l),
+                  Wrap(spacing: Espacio.m, runSpacing: Espacio.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    SizedBox(
+                      width: 320,
+                      child: BarraBusqueda(pista: 'Buscar alumno, plan u operación', alCambiar: (v) => setState(() => _busca = v)),
+                    ),
+                    ChoiceChip(label: const Text('Todos'), selected: _metodo == null, onSelected: (_) => setState(() => _metodo = null)),
+                    for (final m in metodos)
+                      ChoiceChip(label: Text(_FilaPago._metodo(m)), selected: _metodo == m, onSelected: (_) => setState(() => _metodo = m)),
+                  ]),
+                  const SizedBox(height: Espacio.l),
+                  if (pagos.isEmpty) const EstadoVacio(icono: Icons.search_off, titulo: 'Ningún pago coincide'),
                   for (final p in pagos) Card(child: _FilaPago(p: p, conNombre: true)),
                 ]),
               ),
@@ -534,6 +575,7 @@ class _EquipoState extends State<_Equipo> {
   Key _clave = UniqueKey();
   final _email = TextEditingController();
   String _rol = 'docente';
+  String _busca = '';
   bool _enviando = false;
 
   @override
@@ -596,7 +638,14 @@ class _EquipoState extends State<_Equipo> {
               cargar: () async => (await widget.dep.repo.miembros()).where((m) => m.roles.any((r) => r != 'alumno')).toList(),
               esVacio: (l) => l.isEmpty,
               vacio: const EstadoVacio(icono: Icons.groups_outlined, titulo: 'Todavía no hay equipo'),
-              construir: (context, equipo, _) => Column(children: [
+              construir: (context, todo, _) {
+                final equipo = filtrar(todo, _busca, (m) => '${m.nombre} ${m.roles.join(' ')}');
+                return Column(children: [
+                if (todo.length > 5)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Espacio.m),
+                    child: BarraBusqueda(pista: 'Buscar en el equipo', alCambiar: (v) => setState(() => _busca = v)),
+                  ),
                 for (final m in equipo)
                   Card(
                     child: ListTile(
@@ -607,7 +656,8 @@ class _EquipoState extends State<_Equipo> {
                   ),
                 const SizedBox(height: Espacio.s),
                 const Text('Para quitar un rol, usa Institución → Miembros y roles.', style: TextStyle(color: ColoresCartec.gris)),
-              ]),
+              ]);
+              },
             ),
           ]),
         ),

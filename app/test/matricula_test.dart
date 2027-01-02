@@ -47,6 +47,10 @@ void main() {
       expect(coincide('Cinemática 5to A', 'cinematica'), isTrue);
       expect(coincide('Cinemática 5to A', 'química'), isFalse);
       expect(coincide('CAR-2027-0001', 'car-2027-0001'), isTrue);
+      expect(coincide('CAR-2027-0007', 'car-2027-9999'), isFalse, reason: 'con números, tal cual');
+      expect(coincide('Divisibilidad Matemática', 'cinematica'), isFalse, reason: 'palabras distintas no se confunden');
+      expect(coincide('Cinemática y caída libre', 'caida libe'), isTrue);
+      expect(coincide('Cinemática y caída libre', 'cinem'), isTrue);
     });
   });
 
@@ -170,6 +174,20 @@ void main() {
     final (d, _) = await _dep(admin: false);
     await _ir(t, d, '/cursos');
     expect(find.text('Carlos Carhuas, con Rosa Docente'), findsWidgets);
+  });
+
+  testWidgets('catálogo: busca sin tildes y con una letra mal', (t) async {
+    final (d, _) = await _dep(admin: false);
+    await _ir(t, d, '/cursos');
+    await t.enterText(find.byType(TextField).first, 'cinematica');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
+    expect(find.textContaining('1 curso'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'rosa docente');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
+    expect(find.textContaining('para "rosa docente"'), findsOneWidget);
+    expect(find.textContaining('0 cursos'), findsNothing, reason: 'también busca por docente a cargo');
   });
 
   test('isoFecha y horario legible', () {

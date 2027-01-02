@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
+import '../comunes/busqueda.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 
@@ -62,11 +63,13 @@ class _PantallaNotasCursoState extends State<PantallaNotasCurso> {
           final avance = notas.fold<int>(0, (s, n) => s + n.porcentaje) / notas.length;
           final conNota = notas.where((n) => n.mejorNota != null).toList();
           final promedio = conNota.isEmpty ? null : conNota.fold<double>(0, (s, n) => s + n.mejorNota!) / conNota.length;
-          final visibles = notas.where((n) {
-            final coincide = n.nombre.toLowerCase().contains(_buscar.toLowerCase());
-            return coincide &&
-                switch (_filtro) { _Filtro.todos => true, _Filtro.aprobados => n.aprobado, _Filtro.pendientes => !n.aprobado };
-          }).toList();
+          final visibles = filtrar(
+              notas
+                  .where((n) =>
+                      switch (_filtro) { _Filtro.todos => true, _Filtro.aprobados => n.aprobado, _Filtro.pendientes => !n.aprobado })
+                  .toList(),
+              _buscar,
+              (n) => n.nombre);
 
           return RefreshIndicator(
             onRefresh: recargar,

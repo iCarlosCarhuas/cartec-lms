@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../app.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
+import '../comunes/busqueda.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 
@@ -165,10 +166,7 @@ class _MiembrosState extends State<_Miembros> {
         cargar: widget.dep.repo.miembros,
         esVacio: (l) => l.isEmpty,
         construir: (context, miembros, recargar) {
-          final visibles = miembros
-              .where((m) =>
-                  m.nombre.toLowerCase().contains(_buscar.toLowerCase()) && (_rol == null || m.roles.contains(_rol)))
-              .toList();
+          final visibles = filtrar(miembros.where((m) => _rol == null || m.roles.contains(_rol)).toList(), _buscar, (m) => m.nombre);
           return ListView(children: [
             Contenido(
               anchoMax: 960,

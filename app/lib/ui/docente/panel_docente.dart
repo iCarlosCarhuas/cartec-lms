@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../app.dart';
 import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
+import '../comunes/busqueda.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
 
@@ -22,6 +23,8 @@ class PantallaPanelDocente extends StatefulWidget {
 
 class _PantallaPanelDocenteState extends State<PantallaPanelDocente> {
   Key _clave = UniqueKey();
+  String _busca = '';
+  String? _estado;
   Dependencias get dep => widget.dep;
   void _recargar() => setState(() => _clave = UniqueKey());
 
@@ -131,10 +134,27 @@ class _PantallaPanelDocenteState extends State<PantallaPanelDocente> {
                       label: const Text('Nuevo curso'),
                     ),
                   )
-                else
-                  GrillaTarjetas(anchoMin: 360, hijos: [
-                    for (final c in p.cursos) _TarjetaGestion(c: c, alAccion: (a) => _accion(a, c)),
+                else ...[
+                  Wrap(spacing: Espacio.m, runSpacing: Espacio.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    SizedBox(
+                      width: 340,
+                      child: BarraBusqueda(pista: 'Buscar curso, área o docente', alCambiar: (v) => setState(() => _busca = v)),
+                    ),
+                    for (final (v, t) in const [(null, 'Todos'), ('publicado', 'Publicados'), ('borrador', 'Borradores'), ('archivado', 'Archivados')])
+                      ChoiceChip(label: Text(t), selected: _estado == v, onSelected: (_) => setState(() => _estado = v)),
                   ]),
+                  const SizedBox(height: Espacio.l),
+                  Builder(builder: (context) {
+                    final lista = filtrar(p.cursos.where((c) => _estado == null || c.estado == _estado).toList(), _busca,
+                        (c) => [c.titulo, c.descripcion, c.categoria ?? '', c.autor ?? '', ...c.docentes].join(' '));
+                    if (lista.isEmpty) {
+                      return const EstadoVacio(icono: Icons.search_off, titulo: 'Ningún curso coincide', mensaje: 'Prueba con otra palabra o quita el filtro.');
+                    }
+                    return GrillaTarjetas(anchoMin: 360, hijos: [
+                      for (final c in lista) _TarjetaGestion(c: c, alAccion: (a) => _accion(a, c)),
+                    ]);
+                  }),
+                ],
                 const SizedBox(height: Espacio.xxl),
                 _Papelera(dep: dep, alCambiar: _recargar),
               ]),
