@@ -82,6 +82,8 @@ class _PantallaCursoState extends State<PantallaCurso> {
                   // Solo inscritos (o quien gestiona) piden la lista; la base decide qué ve cada uno.
                   if (d.inscrito || widget.dep.perfil.puedeEnsenar)
                     SeccionMaterialesAlumno(dep: widget.dep, cursoId: widget.cursoId, modulos: d.modulos),
+                  if (d.inscrito)
+                    SeccionMaterialesAlumno(dep: widget.dep, cursoId: widget.cursoId, modulos: d.modulos, practica: true),
                   if (d.inscrito) SeccionPracticaAlumno(dep: widget.dep, cursoId: widget.cursoId),
                 ]);
                 final lateral = _lateral(context, d);

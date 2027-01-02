@@ -22,10 +22,15 @@ import '../docente/materiales_docente.dart' show iconoMaterial;
 /// devuelve los que ya están listos (RLS); el enlace se pide al tocar,
 /// así nunca hay URL firmadas viejas en pantalla.
 class SeccionMaterialesAlumno extends StatelessWidget {
-  const SeccionMaterialesAlumno({super.key, required this.dep, required this.cursoId, required this.modulos});
+  const SeccionMaterialesAlumno(
+      {super.key, required this.dep, required this.cursoId, required this.modulos, this.practica = false});
   final Dependencias dep;
   final String cursoId;
   final List<Modulo> modulos;
+
+  /// true: solo los documentos de práctica (PDF, Word o imagen subidos
+  /// tal cual); false: los demás materiales.
+  final bool practica;
 
   Future<void> _abrir(BuildContext context, MaterialCurso m) async {
     // Video, PDF e imágenes se miran dentro del aula con marca de agua.
@@ -47,14 +52,16 @@ class SeccionMaterialesAlumno extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => VistaAsincrona<List<MaterialCurso>>(
-        cargar: () => dep.repo.materiales(cursoId),
+        cargar: () async => (await dep.repo.materiales(cursoId)).where((m) => m.esPractica == practica).toList(),
         esVacio: (l) => l.isEmpty,
         vacio: const SizedBox.shrink(), // sin materiales: la sección no aparece
         esqueleto: const SizedBox.shrink(),
         construir: (context, lista, _) {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: Espacio.xl),
-            const EncabezadoSeccion(titulo: 'Materiales del curso'),
+            EncabezadoSeccion(
+                titulo: practica ? 'Práctica' : 'Materiales del curso',
+                subtitulo: practica ? 'Las hojas de práctica del curso. Se abren aquí, con tu nombre de marca de agua.' : null),
             const SizedBox(height: Espacio.l),
             Card(
               child: Column(children: [

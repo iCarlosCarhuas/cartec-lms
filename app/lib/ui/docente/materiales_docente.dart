@@ -107,7 +107,7 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
         const SizedBox(height: Espacio.l),
         VistaAsincrona<List<MaterialCurso>>(
           key: _clave,
-          cargar: () => widget.dep.repo.materiales(widget.cursoId),
+          cargar: () async => (await widget.dep.repo.materiales(widget.cursoId)).where((m) => !m.esPractica).toList(),
           esVacio: (l) => l.isEmpty,
           vacio: const Card(
             child: ListTile(
@@ -149,10 +149,12 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
 /// Se suben uno tras otro; si alguno falla, los demás siguen y el que
 /// falló queda marcado para reintentar.
 class DialogoSubida extends StatefulWidget {
-  const DialogoSubida({super.key, required this.dep, required this.cursoId, required this.modulos});
+  const DialogoSubida({super.key, required this.dep, required this.cursoId, required this.modulos, this.practica = false});
   final Dependencias dep;
   final String cursoId;
   final List<Modulo> modulos;
+  /// Documentos de práctica: aparecen en "Práctica" y no en "Materiales".
+  final bool practica;
   @override
   State<DialogoSubida> createState() => _DialogoSubidaState();
 }
@@ -249,6 +251,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
           titulo: p.titulo.text,
           moduloId: moduloId,
           leccionId: leccionId,
+          practica: widget.practica,
           alProgreso: (n, _) {
             if (mounted) setState(() => p.enviados = n);
           },
@@ -338,7 +341,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
     final porSubir = _porSubir.length;
     final hayErrores = _archivos.any((p) => p.estado == _EstadoArchivo.error);
     return AlertDialog(
-      title: const Text('Subir materiales'),
+      title: Text(widget.practica ? 'Subir práctica' : 'Subir materiales'),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(

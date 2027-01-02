@@ -123,6 +123,70 @@ pub fn ingreso_out(i: dominio::identidad::Ingreso) -> serde_json::Value {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct PedidoEjerciciosIn {
+    #[serde(default)]
+    pub material_id: Option<Uuid>,
+    #[serde(default)]
+    pub ejercicio_id: Option<Uuid>,
+    pub grado: String,
+    pub cantidad: u8,
+    pub pct_basico: u8,
+    pub pct_intermedio: u8,
+    pub pct_avanzado: u8,
+    #[serde(default)]
+    pub con_figuras: bool,
+    #[serde(default = "fuentes_documento")]
+    pub fuentes: String,
+    #[serde(default)]
+    pub notas: String,
+}
+
+fn fuentes_documento() -> String {
+    "documento".into()
+}
+
+impl PedidoEjerciciosIn {
+    pub fn dominio(&self) -> dominio::ejercicios::PedidoEjercicios {
+        dominio::ejercicios::PedidoEjercicios {
+            grado: self.grado.trim().to_owned(),
+            cantidad: self.cantidad,
+            pct_basico: self.pct_basico,
+            pct_intermedio: self.pct_intermedio,
+            pct_avanzado: self.pct_avanzado,
+            con_figuras: self.con_figuras,
+            fuentes: self.fuentes.clone(),
+            notas: self.notas.trim().to_owned(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct EjercicioDePedidoIn {
+    pub numero: u32,
+    #[serde(default)]
+    pub origen_id: Option<Uuid>,
+    #[serde(flatten)]
+    pub ejercicio: EjercicioSinFuenteIn,
+}
+
+#[derive(Deserialize)]
+pub struct EjercicioSinFuenteIn {
+    pub enunciado: String,
+    pub nivel: String,
+    pub opciones: Vec<String>,
+    pub clave: String,
+    pub solucion: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CambioPedidoIn {
+    #[serde(default)]
+    pub resultado: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EditarCursoIn {
     pub titulo: String,
     #[serde(default)]
@@ -701,6 +765,9 @@ pub struct NuevoMaterialIn {
     pub modulo_id: Option<Uuid>,
     #[serde(default)]
     pub leccion_id: Option<Uuid>,
+    /// "practica" para un documento de práctica; si falta, material.
+    #[serde(default)]
+    pub seccion: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -768,6 +835,7 @@ pub struct MaterialOut {
     pub id: Uuid,
     pub modulo_id: Option<Uuid>,
     pub leccion_id: Option<Uuid>,
+    pub seccion: &'static str,
     pub titulo: String,
     pub nombre_archivo: String,
     pub tipo_mime: String,
@@ -783,6 +851,7 @@ impl From<Material> for MaterialOut {
             id: m.id.0,
             modulo_id: m.modulo.map(|x| x.0),
             leccion_id: m.leccion.map(|l| l.0),
+            seccion: if m.practica { "practica" } else { "material" },
             titulo: m.titulo,
             nombre_archivo: m.nombre_archivo,
             tipo_mime: m.tipo_mime,

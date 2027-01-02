@@ -38,6 +38,8 @@ pub enum ReglaIncumplida {
     CursoConAlumnos,
     CursoFueraDePapelera,
     SinCambios,
+    PedidoAbierto,
+    PedidoCerrado,
 }
 
 impl ReglaIncumplida {
@@ -73,6 +75,8 @@ impl ReglaIncumplida {
             Self::CursoConAlumnos => "CURSO_CON_ALUMNOS",
             Self::CursoFueraDePapelera => "CURSO_FUERA_DE_PAPELERA",
             Self::SinCambios => "SIN_CAMBIOS",
+            Self::PedidoAbierto => "PEDIDO_ABIERTO",
+            Self::PedidoCerrado => "PEDIDO_CERRADO",
         }
     }
 
@@ -110,6 +114,8 @@ impl ReglaIncumplida {
             }
             Self::CursoFueraDePapelera => "Primero manda el curso a la papelera.",
             Self::SinCambios => "No hay nada que deshacer en este curso.",
+            Self::PedidoAbierto => "Ya hay un pedido abierto para esto. Espera a que esté listo o cancélalo.",
+            Self::PedidoCerrado => "Este pedido ya se cerró.",
             Self::DemasiadasAperturas => "Abriste muchos materiales en poco tiempo. Espera un rato y vuelve a intentarlo.",
             Self::AlmacenNoActivado => "La subida de archivos todavía no está activada en esta academia. Mientras tanto, puedes poner videos de YouTube o Vimeo en las lecciones.",
         }
@@ -148,6 +154,8 @@ impl ReglaIncumplida {
             Self::CursoConAlumnos,
             Self::CursoFueraDePapelera,
             Self::SinCambios,
+            Self::PedidoAbierto,
+            Self::PedidoCerrado,
         ]
         .into_iter()
         .find(|r| texto.contains(r.codigo()))

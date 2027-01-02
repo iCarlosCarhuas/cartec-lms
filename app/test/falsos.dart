@@ -303,6 +303,22 @@ class RepoFalso implements RepositorioLms {
   @override
   Future<void> borrarEjercicio(String id) async => llamadas.add('borrarEjercicio:$id');
 
+  List<Map<String, dynamic>> pedidosJson = [];
+  @override
+  Future<List<PedidoEjercicios>> pedidosEjercicios(String cursoId) async => [for (final j in pedidosJson) PedidoEjercicios.fromJson(j)];
+  @override
+  Future<void> crearPedidoEjercicios(String cursoId, NuevoPedido p, {String? materialId, String? ejercicioId}) async {
+    llamadas.add('pedido:${materialId ?? ejercicioId}:${p.cantidad}:${p.pctBasico}-${p.pctIntermedio}-${p.pctAvanzado}');
+    pedidosJson.add({
+      'id': 'p${pedidosJson.length + 1}', 'estado': 'pendiente', 'grado': p.grado, 'fuentes': p.fuentes, 'notas': p.notas,
+      'material_id': materialId, 'material': 'Práctica', 'ejercicio_id': ejercicioId, 'cantidad': p.cantidad,
+      'ejercicios_hechos': 0, 'con_figuras': p.conFiguras,
+      'reparto': {'basico': p.pctBasico, 'intermedio': p.pctIntermedio, 'avanzado': p.pctAvanzado},
+    });
+  }
+  @override
+  Future<void> cancelarPedidoEjercicios(String pedidoId) async => llamadas.add('cancelarPedido:$pedidoId');
+
   @override
   Future<RevisionEjercicio> revisarEjercicio(String id, String letra) async {
     llamadas.add('revisar:$id:$letra');
@@ -320,6 +336,11 @@ class RepoFalso implements RepositorioLms {
       MaterialCurso.fromJson({
         'id': 'mat2', 'leccion_id': null, 'titulo': 'Separata de ejercicios', 'nombre_archivo': 'separata.pdf',
         'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 2 * mib, 'estado': 'listo',
+      }),
+      MaterialCurso.fromJson({
+        'id': 'pra1', 'leccion_id': null, 'titulo': 'Práctica 4: caída libre', 'nombre_archivo': 'practica4.pdf',
+        'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 1 * mib, 'estado': 'listo',
+        'seccion': 'practica',
       }),
     ];
   }
@@ -340,7 +361,8 @@ class RepoFalso implements RepositorioLms {
 
   @override
   Future<PlanSubida> prepararSubida(String cursoId,
-      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId}) async {
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId, bool practica = false}) async {
+    if (practica) llamadas.add('practica');
     llamadas.add('preparar:$tipoMime:$tamanoBytes');
     if (moduloId != null) llamadas.add('en-modulo:$moduloId');
     if (leccionId != null) llamadas.add('en-leccion:$leccionId');

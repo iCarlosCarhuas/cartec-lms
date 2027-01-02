@@ -164,9 +164,11 @@ impl Lms {
         nombre_archivo: &str,
         tipo_mime: &str,
         tamano_bytes: u64,
+        practica: bool,
     ) -> Resultado<(MaterialId, PlanSubida)> {
         ctx.requiere_sesion()?;
-        let nuevo = NuevoMaterial::parse(titulo, nombre_archivo, tipo_mime, tamano_bytes)?;
+        let mut nuevo = NuevoMaterial::parse(titulo, nombre_archivo, tipo_mime, tamano_bytes)?;
+        nuevo.practica = practica;
         // 1. La base revisa permiso, tipo, tamaño y cuota, y decide la clave.
         let reg = self.materiales.registrar(ctx, curso, ubicacion, &nuevo).await?;
         // 2. Recién ahora se firma (si S3 falla, se borra la fila).

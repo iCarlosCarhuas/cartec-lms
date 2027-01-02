@@ -88,6 +88,10 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/cursos/{curso}/deshacer", post(deshacer_curso))
         .route("/v1/cursos/{curso}/definitivo", delete(eliminar_curso_definitivo))
         .route("/v1/instituciones/{slug}/papelera", get(papelera))
+        .route("/v1/cursos/{curso}/pedidos-ejercicios", get(pedidos_del_curso).post(crear_pedido))
+        .route("/v1/instituciones/{slug}/pedidos-ejercicios", get(pedidos_pendientes))
+        .route("/v1/pedidos-ejercicios/{id}/ejercicios", post(guardar_ejercicio_de_pedido))
+        .route("/v1/pedidos-ejercicios/{id}/{accion}", post(cambiar_pedido))
         .route("/v1/cursos/{curso}/publicar", post(publicar_curso))
         .route("/v1/cursos/{curso}/modulos", post(crear_modulo))
         .route("/v1/cursos/{curso}/evaluaciones", post(crear_evaluacion))
@@ -294,6 +298,48 @@ async fn reporte(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) ->
 
 async fn detalle_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<DetalleOut>> {
     Ok(Json(lms.detalle_curso(&ctx, id(&curso)?).await?.into()))
+}
+
+async fn crear_pedido(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(curso): Path<String>,
+    Json(b): Json<PedidoEjerciciosIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    let p = lms.crear_pedido_ejercicios(&ctx, id(&curso)?, b.material_id, b.ejercicio_id, &b.dominio()).await?;
+    Ok((StatusCode::CREATED, Json(IdOut { id: p })))
+}
+
+async fn pedidos_del_curso(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.pedidos_del_curso(&ctx, id(&curso)?).await?))
+}
+
+async fn pedidos_pendientes(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.pedidos_pendientes(&ctx, &slug).await?))
+}
+
+async fn cambiar_pedido(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path((pedido, accion)): Path<(String, String)>,
+    cuerpo: Option<Json<CambioPedidoIn>>,
+) -> RespuestaApi<StatusCode> {
+    let b = cuerpo.map(|Json(b)| b).unwrap_or_default();
+    let pedido: uuid::Uuid = pedido.parse().map_err(|_| dominio::ErrorDominio::validacion("id inválido"))?;
+    lms.cambiar_pedido(&ctx, pedido, &accion, b.resultado.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_ejercicio_de_pedido(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(pedido): Path<String>,
+    Json(b): Json<EjercicioDePedidoIn>,
+) -> RespuestaApi<Json<IdOut>> {
+    let pedido: uuid::Uuid = pedido.parse().map_err(|_| dominio::ErrorDominio::validacion("id inválido"))?;
+    let x = &b.ejercicio;
+    let e = dominio::ejercicios::NuevoEjercicio::parse(&x.enunciado, &x.nivel, &x.opciones, &x.clave, &x.solucion)?;
+    Ok(Json(IdOut { id: lms.guardar_ejercicio_de_pedido(&ctx, pedido, b.numero, b.origen_id, &e).await? }))
 }
 
 async fn editar_curso(
@@ -551,7 +597,13 @@ async fn preparar_subida(
 ) -> RespuestaApi<(StatusCode, Json<PlanOut>)> {
     let donde =
         dominio::materiales::UbicacionMaterial::desde(b.modulo_id.map(dominio::ids::ModuloId), b.leccion_id.map(dominio::ids::LeccionId))?;
-    let (mid, plan) = lms.preparar_subida(&ctx, id(&curso)?, donde, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes).await?;
+    let practica = match b.seccion.as_deref() {
+        None | Some("material") => false,
+        Some("practica") => true,
+        Some(_) => return Err(dominio::ErrorDominio::validacion("la sección debe ser material o practica").into()),
+    };
+    let (mid, plan) =
+        lms.preparar_subida(&ctx, id(&curso)?, donde, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes, practica).await?;
     Ok((StatusCode::CREATED, Json(PlanOut::de(mid.0, plan))))
 }
 

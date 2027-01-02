@@ -100,6 +100,34 @@ pub trait RepositorioCatalogo: Send + Sync {
     async fn reporte(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<FilaReporte>>;
 }
 
+/// Pedidos de ejercicios alternativos (migración 20). El LMS no llama a
+/// ninguna IA: los resuelve el Claude del dueño con el conector.
+#[async_trait]
+pub trait RepositorioPedidos: Send + Sync {
+    async fn crear(
+        &self,
+        ctx: &Contexto,
+        curso: CursoId,
+        material: Option<uuid::Uuid>,
+        ejercicio: Option<uuid::Uuid>,
+        p: &dominio::ejercicios::PedidoEjercicios,
+    ) -> Resultado<uuid::Uuid>;
+    async fn del_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<serde_json::Value>;
+    async fn pendientes(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<serde_json::Value>;
+    /// "tomar", "terminar", "fallar" o "cancelar".
+    async fn cambiar(&self, ctx: &Contexto, pedido: uuid::Uuid, accion: &str, resultado: Option<&str>) -> Resultado<()>;
+    /// Guarda un ejercicio del pedido apenas sale; (pedido, número) es
+    /// único, así un reintento devuelve el mismo id sin duplicar.
+    async fn guardar(
+        &self,
+        ctx: &Contexto,
+        pedido: uuid::Uuid,
+        numero: u32,
+        origen: Option<uuid::Uuid>,
+        e: &dominio::ejercicios::NuevoEjercicio,
+    ) -> Resultado<uuid::Uuid>;
+}
+
 /// Cursos: editar, estado, papelera y deshacer (migración 17).
 #[async_trait]
 pub trait RepositorioCursos: Send + Sync {

@@ -3,6 +3,7 @@ import 'package:cartec_aula/dominio/modelos.dart';
 import 'package:cartec_aula/estado/sesion.dart';
 import 'package:cartec_aula/ui/alumno/ejercicios_alumno.dart';
 import 'package:cartec_aula/ui/docente/ejercicios_docente.dart';
+import 'package:cartec_aula/ui/docente/practica_docente.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,7 +46,7 @@ void main() {
     final (d, repo) = await _dep(['alumno']);
     repo.ejerciciosJson = [_ej('o', 12, conClave: false), _ej('v', 12, v: 'a', origen: 'o', conClave: false)];
     await _montar(t, SeccionPracticaAlumno(dep: d, cursoId: 'c1'));
-    expect(find.text('Práctica'), findsOneWidget);
+    expect(find.text('Ejercicios para responder'), findsOneWidget);
     expect(find.text('Refuerzo'), findsOneWidget);
     expect(find.textContaining('variante', findRichText: true), findsNothing);
     expect(find.textContaining('12a. ', findRichText: true), findsOneWidget);
@@ -75,16 +76,46 @@ void main() {
     expect(repo.llamadas, contains('publicar:v:true'));
   });
 
-  testWidgets('docente: con la IA apagada, Generar avisa y no crea nada', (t) async {
+  testWidgets('docente: pedir variantes deja un pedido en cola y no llama a ninguna IA', (t) async {
     final (d, repo) = await _dep(['docente']);
     repo.ejerciciosJson = [_ej('o', 12)];
     await _montar(t, SeccionEjerciciosDocente(dep: d, cursoId: 'c1'));
-    await t.tap(find.text('Generar con IA'));
+    await t.tap(find.text('Pedir variantes'));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(FilledButton, 'Generar'));
+    expect(find.text('Crear ejercicios alternativos'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Pedir'));
     await t.pumpAndSettle();
-    expect(repo.llamadas, contains('generar:o:2'));
-    expect(find.textContaining('no está activada'), findsOneWidget);
+    expect(repo.llamadas, contains('pedido:o:10:40-40-20'));
+    expect(repo.llamadas.any((l) => l.startsWith('generar:')), isFalse);
+    expect(find.textContaining('Pedido en cola'), findsOneWidget);
+  });
+
+  testWidgets('docente: original que llega de un pedido en borrador se aprueba y publica', (t) async {
+    final (d, repo) = await _dep(['docente']);
+    repo.ejerciciosJson = [_ej('o', 3, estado: 'borrador')];
+    await _montar(t, SeccionEjerciciosDocente(dep: d, cursoId: 'c1'));
+    expect(find.text('Borrador: el alumno aún no lo ve'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Aprobar y publicar'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas, contains('publicar:o:true'));
+  });
+
+  testWidgets('docente: la hoja de práctica se sube tal cual y desde ella se piden alternativos', (t) async {
+    final (d, repo) = await _dep(['docente']);
+    await _montar(t, SeccionPracticaDocente(dep: d, cursoId: 'c1', modulos: const []));
+    expect(find.text('Práctica 4: caída libre'), findsOneWidget);
+    expect(find.text('Separata de ejercicios'), findsNothing, reason: 'los materiales van en su sección');
+    expect(find.text('Subir práctica'), findsOneWidget);
+    await t.tap(find.text('Crear alternativos'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Pedir'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas, contains('pedido:pra1:10:40-40-20'));
+    expect(find.text('Pedidos de ejercicios alternativos'), findsOneWidget);
+    expect(find.text('Pendiente'), findsOneWidget);
+    await t.tap(find.widgetWithText(TextButton, 'Cancelar'));
+    await t.pumpAndSettle();
+    expect(repo.llamadas, contains('cancelarPedido:p1'));
   });
 
   testWidgets('docente: el solucionario pone cada variante después de su original', (t) async {

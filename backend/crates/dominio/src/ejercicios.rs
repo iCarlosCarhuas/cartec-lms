@@ -101,6 +101,44 @@ impl PedidoVariantes {
     }
 }
 
+/// Pedido de ejercicios alternativos que el docente deja para que su
+/// Claude (con el conector del LMS) lo resuelva. Son las preguntas del
+/// método antes de generar: grado, cuántos, reparto de dificultad,
+/// figuras y de dónde sacar referencias.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PedidoEjercicios {
+    pub grado: String,
+    pub cantidad: u8,
+    pub pct_basico: u8,
+    pub pct_intermedio: u8,
+    pub pct_avanzado: u8,
+    pub con_figuras: bool,
+    /// "documento" (solo lo subido) o "buscar_mas" (buscar otras fuentes).
+    pub fuentes: String,
+    pub notas: String,
+}
+
+impl PedidoEjercicios {
+    pub fn validar(&self) -> Resultado<()> {
+        if !(2..=80).contains(&self.grado.trim().chars().count()) {
+            return Err(ErrorDominio::validacion("escribe el grado o nivel del grupo"));
+        }
+        if !(1..=50).contains(&self.cantidad) {
+            return Err(ErrorDominio::validacion("pide de 1 a 50 ejercicios"));
+        }
+        if u16::from(self.pct_basico) + u16::from(self.pct_intermedio) + u16::from(self.pct_avanzado) != 100 {
+            return Err(ErrorDominio::validacion("el reparto de dificultad debe sumar 100 %"));
+        }
+        if !matches!(self.fuentes.as_str(), "documento" | "buscar_mas") {
+            return Err(ErrorDominio::validacion("fuentes: documento o buscar_mas"));
+        }
+        if self.notas.chars().count() > 500 {
+            return Err(ErrorDominio::validacion("las notas pueden tener hasta 500 caracteres"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +157,25 @@ mod tests {
         assert!(NuevoEjercicio::parse("x x x", "basico", &ops(&["1", "1", "3", "4", "5"]), "A", "sol").is_err(), "repetidas");
         assert!(NuevoEjercicio::parse("x x x", "basico", &ops(&["1", "2", "3", "4", "5"]), "F", "sol").is_err(), "clave fuera de A–E");
         assert!(NuevoEjercicio::parse("x x x", "experto", &ops(&["1", "2", "3", "4", "5"]), "A", "sol").is_err());
+    }
+
+    #[test]
+    fn pedido_de_alternativos_reparto_suma_100() {
+        let mut p = PedidoEjercicios {
+            grado: "5to de secundaria".into(),
+            cantidad: 12,
+            pct_basico: 40,
+            pct_intermedio: 40,
+            pct_avanzado: 20,
+            con_figuras: true,
+            fuentes: "documento".into(),
+            notas: String::new(),
+        };
+        assert!(p.validar().is_ok());
+        p.pct_avanzado = 30;
+        assert!(p.validar().is_err());
+        p.pct_avanzado = 20;
+        p.cantidad = 0;
+        assert!(p.validar().is_err());
     }
 }

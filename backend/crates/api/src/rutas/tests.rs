@@ -69,6 +69,39 @@ impl ProveedorIdentidad for Caido {
     }
 }
 #[async_trait]
+impl aplicacion::puertos::RepositorioPedidos for Caido {
+    async fn crear(
+        &self,
+        _: &Contexto,
+        _: dominio::ids::CursoId,
+        _: Option<uuid::Uuid>,
+        _: Option<uuid::Uuid>,
+        _: &dominio::ejercicios::PedidoEjercicios,
+    ) -> Resultado<uuid::Uuid> {
+        caido()
+    }
+    async fn del_curso(&self, _: &Contexto, _: dominio::ids::CursoId) -> Resultado<serde_json::Value> {
+        caido()
+    }
+    async fn pendientes(&self, _: &Contexto, _: dominio::ids::TenantId) -> Resultado<serde_json::Value> {
+        caido()
+    }
+    async fn cambiar(&self, _: &Contexto, _: uuid::Uuid, _: &str, _: Option<&str>) -> Resultado<()> {
+        caido()
+    }
+    async fn guardar(
+        &self,
+        _: &Contexto,
+        _: uuid::Uuid,
+        _: u32,
+        _: Option<uuid::Uuid>,
+        _: &dominio::ejercicios::NuevoEjercicio,
+    ) -> Resultado<uuid::Uuid> {
+        caido()
+    }
+}
+
+#[async_trait]
 impl aplicacion::puertos::RepositorioCursos for Caido {
     async fn editar(&self, _: &Contexto, _: dominio::ids::CursoId, _: &dominio::catalogo::NuevoCurso) -> Resultado<()> {
         caido()
@@ -317,6 +350,7 @@ fn app() -> axum::Router {
         ejercicios: c,
         generador: Arc::new(aplicacion::puertos::GeneradorApagado),
         cursos: Arc::new(Caido),
+        pedidos: Arc::new(Caido),
     };
     super::router(lms, vec![])
 }

@@ -20,6 +20,7 @@ mod errores;
 mod gestion;
 mod materiales;
 mod notificador;
+mod pedidos;
 
 pub use cliente::{ClienteAmplify, ConfigAmplify};
 pub use notificador::NotificadorRegistro;

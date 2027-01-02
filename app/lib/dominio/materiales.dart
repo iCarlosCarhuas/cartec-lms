@@ -43,11 +43,15 @@ String formatoTamano(int bytes) {
 class MaterialCurso {
   final String id, titulo, nombreArchivo, tipoMime, categoria, estado;
   final String? moduloId, leccionId;
+  /// 'practica' = documento de práctica; 'material' = el resto.
+  final String seccion;
   final int tamanoBytes;
+  bool get esPractica => seccion == 'practica';
   MaterialCurso.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         moduloId = j['modulo_id'] as String?,
         leccionId = j['leccion_id'] as String?,
+        seccion = (j['seccion'] as String?) ?? 'material',
         titulo = j['titulo'] as String,
         nombreArchivo = j['nombre_archivo'] as String,
         tipoMime = j['tipo_mime'] as String,

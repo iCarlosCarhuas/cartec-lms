@@ -74,6 +74,9 @@ begin
   delete from public.modulos where id = v_mod;
   assert (select modulo_id from public.materiales where id = r.material_id) is null, 'pasa a todo el curso';
   delete from public.materiales where id = r.material_id;
+  select * into r from public.registrar_material_en(v_curso, null, null, 'Práctica 3', 'p3.pdf', 'application/pdf', 10, 'practica');
+  assert (select seccion from public.materiales where id = r.material_id) = 'practica', 'queda en Práctica';
+  delete from public.materiales where id = r.material_id;
 end $$;
 select pruebas.espera_error($q$select * from public.registrar_material_en((select id from public.cursos where titulo like 'Cinemática%'), (select id from public.modulos limit 1), (select id from public.lecciones limit 1), 'X', 'x.pdf', 'application/pdf', 10)$q$, 'RESPUESTA_INVALIDA');
 reset role;

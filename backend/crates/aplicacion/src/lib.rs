@@ -11,6 +11,7 @@ mod cursos;
 mod ejercicios;
 mod gestion;
 mod materiales;
+mod pedidos;
 pub mod puertos;
 
 pub use acceso::PeriodoEntrada;

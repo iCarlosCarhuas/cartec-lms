@@ -210,6 +210,8 @@ pub struct NuevoMaterial {
     pub tipo_mime: String,
     pub tamano_bytes: u64,
     pub categoria: Categoria,
+    /// Documento de práctica (aparece en "Práctica", no en "Materiales").
+    pub practica: bool,
 }
 
 impl NuevoMaterial {
@@ -228,7 +230,14 @@ impl NuevoMaterial {
         if tamano_bytes == 0 || tamano_bytes > max {
             return Err(ErrorDominio::Regla(ReglaIncumplida::ArchivoDemasiadoGrande));
         }
-        Ok(Self { titulo, nombre_archivo: nombre.trim().to_owned(), tipo_mime: tipo_mime.to_owned(), tamano_bytes, categoria })
+        Ok(Self {
+            titulo,
+            nombre_archivo: nombre.trim().to_owned(),
+            tipo_mime: tipo_mime.to_owned(),
+            tamano_bytes,
+            categoria,
+            practica: false,
+        })
     }
 
     pub fn en_partes(&self) -> bool {
@@ -289,6 +298,7 @@ pub struct Material {
     pub curso: CursoId,
     pub modulo: Option<ModuloId>,
     pub leccion: Option<LeccionId>,
+    pub practica: bool,
     pub titulo: String,
     pub nombre_archivo: String,
     pub tipo_mime: String,

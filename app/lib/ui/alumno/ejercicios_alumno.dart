@@ -25,9 +25,11 @@ class SeccionPracticaAlumno extends StatelessWidget {
           final refuerzo = todos.where((e) => !e.esOriginal).toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: Espacio.xl),
-            const EncabezadoSeccion(titulo: 'Práctica'),
-            const SizedBox(height: Espacio.m),
-            for (final e in practica) _EjercicioAlumno(dep: dep, e: e),
+            if (practica.isNotEmpty) ...[
+              const EncabezadoSeccion(titulo: 'Ejercicios para responder', subtitulo: 'Marca tu respuesta y mira la solución.'),
+              const SizedBox(height: Espacio.m),
+              for (final e in practica) _EjercicioAlumno(dep: dep, e: e),
+            ],
             if (refuerzo.isNotEmpty) ...[
               const SizedBox(height: Espacio.l),
               const EncabezadoSeccion(titulo: 'Refuerzo', subtitulo: 'Más ejercicios para afianzar lo que practicaste.'),

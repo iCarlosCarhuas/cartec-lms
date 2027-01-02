@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../app.dart';
 import '../../dominio/ejercicios.dart';
-import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
+import 'practica_docente.dart' show DialogoPedido;
 
 /// Práctica y Refuerzo del curso, para el docente.
 ///
@@ -47,16 +47,14 @@ class _SeccionEjerciciosDocenteState extends State<SeccionEjerciciosDocente> {
     );
   }
 
+  /// Variantes de un ejercicio: queda un pedido en cola que resuelve el
+  /// Claude de la academia con el conector (no se llama a una IA aquí).
   Future<void> _generar(Ejercicio origen) async {
-    final pedido = await showDialog<(String, int, String?)>(context: context, builder: (_) => _DialogoGenerar(origen: origen));
-    if (pedido == null) return;
-    final (grado, cantidad, nivel) = pedido;
+    final p = await showDialog<NuevoPedido>(context: context, builder: (_) => DialogoPedido(sobre: 'el ejercicio ${origen.etiqueta}'));
+    if (p == null) return;
     try {
-      final n = await widget.dep.repo.generarVariantes(widget.cursoId, origen.id, grado: grado, cantidad: cantidad, nivel: nivel);
-      if (mounted) avisar(context, 'Se crearon $n variantes en borrador. Revísalas antes de publicarlas.', exito: true);
-      _recargar();
-    } on ErrorLms catch (e) {
-      if (mounted) avisar(context, e.mensaje);
+      await widget.dep.repo.crearPedidoEjercicios(widget.cursoId, p, ejercicioId: origen.id);
+      if (mounted) avisar(context, 'Pedido en cola. Las variantes llegarán en borrador.', exito: true);
     } catch (e) {
       if (mounted) avisar(context, e);
     }
@@ -93,27 +91,29 @@ class _SeccionEjerciciosDocenteState extends State<SeccionEjerciciosDocente> {
           final originales = todos.where((e) => e.esOriginal).toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             EncabezadoSeccion(
-              titulo: 'Práctica y refuerzo',
-              subtitulo: 'Los alumnos ven los originales en "Práctica" y las variantes publicadas en "Refuerzo".',
+              titulo: 'Ejercicios y refuerzo',
+              subtitulo: 'Ejercicios que el alumno responde en el aula, con nota y solución. Llegan de los pedidos o los escribes tú.',
               accion: Wrap(spacing: Espacio.s, children: [
                 if (todos.isNotEmpty)
                   OutlinedButton.icon(
                       onPressed: () => _solucionario(todos), icon: const Icon(Icons.menu_book_outlined), label: const Text('Solucionario')),
-                FilledButton.icon(onPressed: () => _nuevo(), icon: const Icon(Icons.add), label: const Text('Nuevo ejercicio')),
+                TextButton.icon(onPressed: () => _nuevo(), icon: const Icon(Icons.add), label: const Text('Escribir uno')),
               ]),
             ),
             const SizedBox(height: Espacio.l),
             if (originales.isEmpty)
               const EstadoVacio(
                 icono: Icons.edit_note_outlined,
-                titulo: 'Todavía no hay ejercicios',
-                mensaje: 'Agrega los de tu práctica. Después podrás crear variantes para reforzar.',
+                titulo: 'Todavía no hay ejercicios para responder',
+                mensaje: 'Pide alternativos desde una hoja de Práctica, o escribe uno si hace falta.',
               ),
             for (final o in originales)
               _TarjetaOriginal(
                 original: o,
                 variantes: todos.where((v) => v.origenId == o.id).toList(),
                 alAgregar: () => _nuevo(origen: o),
+                alPublicarOriginal: (p) => _hacer(() => widget.dep.repo.publicarEjercicio(o.id, publicar: p),
+                    p ? 'Ejercicio ${o.etiqueta} publicado.' : 'Ejercicio ${o.etiqueta} de vuelta en borrador.'),
                 alGenerar: () => _generar(o),
                 alPublicar: (v, p) => _hacer(() => widget.dep.repo.publicarEjercicio(v.id, publicar: p),
                     p ? 'Variante ${v.etiqueta} publicada.' : 'Variante ${v.etiqueta} de vuelta en borrador.'),
@@ -129,6 +129,7 @@ class _TarjetaOriginal extends StatelessWidget {
     required this.original,
     required this.variantes,
     required this.alAgregar,
+    required this.alPublicarOriginal,
     required this.alGenerar,
     required this.alPublicar,
     required this.alBorrar,
@@ -137,6 +138,7 @@ class _TarjetaOriginal extends StatelessWidget {
   final List<Ejercicio> variantes;
   final VoidCallback alAgregar, alGenerar;
   final void Function(Ejercicio, bool) alPublicar;
+  final void Function(bool) alPublicarOriginal;
   final void Function(Ejercicio) alBorrar;
 
   @override
@@ -147,6 +149,14 @@ class _TarjetaOriginal extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Espacio.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (!original.publicado)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Espacio.s),
+              child: Wrap(spacing: Espacio.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const Insignia('Borrador: el alumno aún no lo ve', tono: TonoInsignia.aviso),
+                FilledButton(onPressed: () => alPublicarOriginal(true), child: const Text('Aprobar y publicar')),
+              ]),
+            ),
           _CuerpoEjercicio(e: original),
           if (original.fuente != null)
             Padding(
@@ -156,7 +166,9 @@ class _TarjetaOriginal extends StatelessWidget {
           const SizedBox(height: Espacio.s),
           Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
             OutlinedButton.icon(onPressed: alAgregar, icon: const Icon(Icons.add), label: const Text('Agregar variante')),
-            OutlinedButton.icon(onPressed: alGenerar, icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Generar con IA')),
+            OutlinedButton.icon(onPressed: alGenerar, icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Pedir variantes')),
+            if (original.publicado)
+              TextButton(onPressed: () => alPublicarOriginal(false), child: const Text('Pasar a borrador')),
             TextButton.icon(onPressed: () => alBorrar(original), icon: const Icon(Icons.delete_outline), label: const Text('Borrar')),
           ]),
           if (variantes.isNotEmpty)
@@ -319,62 +331,6 @@ class _DialogoEjercicioState extends State<DialogoEjercicio> {
             },
             child: Text(widget.origen == null ? 'Agregar' : 'Guardar en borrador'),
           ),
-        ],
-      );
-}
-
-/// Las preguntas previas del método: grado, cuántas y qué dificultad.
-class _DialogoGenerar extends StatefulWidget {
-  const _DialogoGenerar({required this.origen});
-  final Ejercicio origen;
-  @override
-  State<_DialogoGenerar> createState() => _DialogoGenerarState();
-}
-
-class _DialogoGenerarState extends State<_DialogoGenerar> {
-  final _grado = TextEditingController(text: '5to de secundaria');
-  int _cantidad = 2;
-  String? _nivel;
-
-  @override
-  void dispose() {
-    _grado.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text('Variantes del ejercicio ${widget.origen.numero}'),
-        content: SizedBox(
-          width: 460,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('La IA propone ejercicios con el mismo razonamiento y datos nuevos. Quedan en borrador hasta que los apruebes.'),
-            const SizedBox(height: Espacio.m),
-            TextField(controller: _grado, decoration: const InputDecoration(labelText: 'Grado o nivel del grupo')),
-            const SizedBox(height: Espacio.m),
-            DropdownButtonFormField<int>(
-              initialValue: _cantidad,
-              decoration: const InputDecoration(labelText: 'Cuántas'),
-              items: [for (var n = 1; n <= 5; n++) DropdownMenuItem(value: n, child: Text('$n'))],
-              onChanged: (v) => setState(() => _cantidad = v ?? 2),
-            ),
-            const SizedBox(height: Espacio.m),
-            DropdownButtonFormField<String?>(
-              initialValue: _nivel,
-              decoration: const InputDecoration(labelText: 'Dificultad'),
-              items: const [
-                DropdownMenuItem(value: null, child: Text('La misma del original')),
-                DropdownMenuItem(value: 'basico', child: Text('Básico')),
-                DropdownMenuItem(value: 'intermedio', child: Text('Intermedio')),
-                DropdownMenuItem(value: 'avanzado', child: Text('Avanzado')),
-              ],
-              onChanged: (v) => setState(() => _nivel = v),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, (_grado.text, _cantidad, _nivel)), child: const Text('Generar')),
         ],
       );
 }

@@ -44,7 +44,8 @@ async fn main() -> Result<(), Fallo> {
         gestion: amplify.clone(),
         materiales: amplify.clone(),
         ejercicios: amplify.clone(),
-        cursos: amplify,
+        cursos: amplify.clone(),
+        pedidos: amplify,
         almacen,
         notificador: Arc::new(NotificadorRegistro),
         // Sin proveedor de IA (no hay costo). Para activarlo hace falta el

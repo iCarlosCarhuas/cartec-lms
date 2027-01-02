@@ -344,6 +344,7 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             ejercicios: Arc::new(FalsosEjercicios { reg: reg.clone(), cupo: Mutex::new(0) }),
             generador: Arc::new(crate::puertos::GeneradorApagado),
             cursos: Arc::new(FalsosCursos(reg.clone())),
+            pedidos: Arc::new(FalsosPedidos(reg.clone())),
         },
         reg,
     )
@@ -675,6 +676,7 @@ impl RepositorioMateriales for FalsosMateriales {
             id,
             curso: CursoId(Uuid::nil()),
             modulo: None,
+            practica: false,
             leccion: None,
             titulo: "Clase".into(),
             nombre_archivo: "clase.mp4".into(),
@@ -774,7 +776,7 @@ fn lms_materiales() -> (Lms, Arc<Registro>, Arc<FalsoAlmacen>) {
 async fn pdf_chico_se_sube_de_una_vez() {
     let (l, reg, _) = lms_materiales();
     let (_, plan) = l
-        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "guia.pdf", "application/pdf", 2 * MIB)
+        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "guia.pdf", "application/pdf", 2 * MIB, false)
         .await
         .unwrap();
     assert!(matches!(plan, PlanSubida::Simple { .. }));
@@ -785,8 +787,10 @@ async fn pdf_chico_se_sube_de_una_vez() {
 async fn video_grande_va_en_partes_y_se_comprueba_al_final() {
     let (l, reg, almacen) = lms_materiales();
     let tam = 100 * MIB;
-    let (id, plan) =
-        l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase 1", "clase.mp4", "video/mp4", tam).await.unwrap();
+    let (id, plan) = l
+        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase 1", "clase.mp4", "video/mp4", tam, false)
+        .await
+        .unwrap();
     let PlanSubida::Multiparte { total_partes, urls, .. } = plan else { panic!("debía ser en partes") };
     assert_eq!(total_partes, 7);
     assert_eq!(urls.len(), 7);
@@ -806,8 +810,10 @@ async fn video_grande_va_en_partes_y_se_comprueba_al_final() {
 async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
     let (l, reg, almacen) = lms_materiales();
     let tam = 10 * MIB;
-    let (id, _) =
-        l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase corta", "c.mp4", "video/mp4", tam).await.unwrap();
+    let (id, _) = l
+        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase corta", "c.mp4", "video/mp4", tam, false)
+        .await
+        .unwrap();
     *almacen.tamano_real.lock().unwrap() = Some(tam);
     assert_eq!(l.completar_subida(&ctx(), id, None, vec![]).await, Ok(EstadoMaterial::Listo));
     let e = l.enlace_material(&ctx(), id).await.unwrap();
@@ -824,7 +830,7 @@ async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
 #[tokio::test]
 async fn tipo_no_permitido_ni_llega_a_la_base() {
     let (l, reg, _) = lms_materiales();
-    let r = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Script", "x.html", "text/html", 10).await;
+    let r = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Script", "x.html", "text/html", 10, false).await;
     assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::ArchivoNoPermitido)));
     assert!(reg.vistas().is_empty());
 }
@@ -869,8 +875,10 @@ async fn con_doble_factor_el_acceso_se_revisa_recien_en_el_segundo_paso() {
 #[tokio::test]
 async fn pdf_convertido_llega_en_mosaicos_y_video_con_pase() {
     let (l, _, almacen) = lms_materiales();
-    let (id, _) =
-        l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "g.pdf", "application/pdf", MIB).await.unwrap();
+    let (id, _) = l
+        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "g.pdf", "application/pdf", MIB, false)
+        .await
+        .unwrap();
     *almacen.tamano_real.lock().unwrap() = Some(MIB);
     let _ = l.completar_subida(&ctx(), id, None, vec![]).await;
     let m = l.materiales.uno(&ctx(), id).await.unwrap();
@@ -1045,4 +1053,66 @@ async fn borrar_para_siempre_no_toca_el_almacen_si_la_base_lo_rechaza() {
     assert_eq!(e, Err(ErrorDominio::Regla(ReglaIncumplida::CursoConAlumnos)));
     assert!(reg.vistas().contains(&"definitivo".to_string()));
     assert!(!reg.vistas().contains(&"eliminar_objeto".to_string()));
+}
+
+// ----------------------------------------------------------------------
+// Pedidos de ejercicios alternativos
+// ----------------------------------------------------------------------
+
+struct FalsosPedidos(Arc<Registro>);
+
+#[async_trait]
+impl RepositorioPedidos for FalsosPedidos {
+    async fn crear(
+        &self,
+        _: &Contexto,
+        _: CursoId,
+        material: Option<Uuid>,
+        _: Option<Uuid>,
+        p: &dominio::ejercicios::PedidoEjercicios,
+    ) -> Resultado<Uuid> {
+        self.0.anotar(format!("pedido:{}:{}", material.is_some(), p.cantidad));
+        Ok(Uuid::new_v4())
+    }
+    async fn del_curso(&self, _: &Contexto, _: CursoId) -> Resultado<serde_json::Value> {
+        Ok(serde_json::json!([]))
+    }
+    async fn pendientes(&self, _: &Contexto, _: TenantId) -> Resultado<serde_json::Value> {
+        Ok(serde_json::json!([]))
+    }
+    async fn cambiar(&self, _: &Contexto, _: Uuid, accion: &str, _: Option<&str>) -> Resultado<()> {
+        self.0.anotar(format!("pedido-{accion}"));
+        Ok(())
+    }
+    async fn guardar(&self, _: &Contexto, _: Uuid, n: u32, _: Option<Uuid>, _: &dominio::ejercicios::NuevoEjercicio) -> Resultado<Uuid> {
+        self.0.anotar(format!("guardar:{n}"));
+        Ok(Uuid::nil())
+    }
+}
+
+fn pedido(cantidad: u8) -> dominio::ejercicios::PedidoEjercicios {
+    dominio::ejercicios::PedidoEjercicios {
+        grado: "5to de secundaria".into(),
+        cantidad,
+        pct_basico: 40,
+        pct_intermedio: 40,
+        pct_avanzado: 20,
+        con_figuras: false,
+        fuentes: "documento".into(),
+        notas: String::new(),
+    }
+}
+
+#[tokio::test]
+async fn un_pedido_de_alternativos_no_llama_a_ninguna_ia() {
+    let (mut l, reg) = lms(true, 1, false);
+    l.generador = Arc::new(GeneradorFalso(reg.clone()));
+    l.crear_pedido_ejercicios(&ctx(), CursoId(Uuid::nil()), Some(Uuid::nil()), None, &pedido(12)).await.unwrap();
+    assert!(reg.vistas().contains(&"pedido:true:12".to_string()));
+    assert!(!reg.vistas().iter().any(|v| v.starts_with("ia:")), "el pedido espera al conector");
+    assert!(matches!(
+        l.crear_pedido_ejercicios(&ctx(), CursoId(Uuid::nil()), Some(Uuid::nil()), Some(Uuid::nil()), &pedido(3)).await,
+        Err(ErrorDominio::Validacion(_))
+    ));
+    assert!(matches!(l.cambiar_pedido(&ctx(), Uuid::nil(), "borrar", None).await, Err(ErrorDominio::Validacion(_))));
 }

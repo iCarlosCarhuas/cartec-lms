@@ -15,7 +15,7 @@ use dominio::{ErrorDominio, Resultado};
 
 use crate::cliente::ClienteAmplify;
 
-const COLUMNAS: &str = "id,curso_id,modulo_id,leccion_id,titulo,nombre_archivo,tipo_mime,tamano_bytes,estado,clave_s3";
+const COLUMNAS: &str = "id,curso_id,modulo_id,leccion_id,seccion,titulo,nombre_archivo,tipo_mime,tamano_bytes,estado,clave_s3";
 
 #[derive(Deserialize)]
 struct FilaRegistro {
@@ -30,6 +30,8 @@ struct FilaMaterial {
     #[serde(default)]
     modulo_id: Option<Uuid>,
     leccion_id: Option<Uuid>,
+    #[serde(default)]
+    seccion: Option<String>,
     titulo: String,
     nombre_archivo: String,
     tipo_mime: String,
@@ -47,6 +49,7 @@ impl FilaMaterial {
             curso: CursoId(self.curso_id),
             modulo: self.modulo_id.map(ModuloId),
             leccion: self.leccion_id.map(LeccionId),
+            practica: self.seccion.as_deref() == Some("practica"),
             titulo: self.titulo,
             nombre_archivo: self.nombre_archivo,
             tipo_mime: self.tipo_mime,
@@ -84,6 +87,7 @@ impl RepositorioMateriales for ClienteAmplify {
                     "p_nombre_archivo": n.nombre_archivo,
                     "p_tipo_mime": n.tipo_mime,
                     "p_tamano_bytes": n.tamano_bytes,
+                    "p_seccion": if n.practica { "practica" } else { "material" },
                 }),
             )
             .await?;
