@@ -192,9 +192,8 @@ impl NuevaLeccion {
     pub fn parse(titulo: &str, tipo: &str, duracion_min: Option<u16>, cuerpo: &str, url_video: Option<&str>) -> Resultado<Self> {
         let titulo = texto_entre(titulo, 2, 160, "el título de la lección")?;
         let tipo: TipoLeccion = tipo.parse()?;
-        if tipo == TipoLeccion::Archivo {
-            return Err(ErrorDominio::validacion("subir archivos todavía no está disponible; usa texto o video"));
-        }
+        // Archivo: la lección es la clase y su contenido son sus archivos
+        // (se suben después, con la lección ya creada); el texto es opcional.
         if let Some(d) = duracion_min {
             if !(1..=600).contains(&d) {
                 return Err(ErrorDominio::validacion("la duración va de 1 a 600 minutos"));
@@ -315,7 +314,7 @@ mod tests {
     fn leccion_valida_segun_tipo() {
         assert!(NuevaLeccion::parse("Intro", "video", Some(5), "", None).is_err());
         assert!(NuevaLeccion::parse("Intro", "texto", None, "  ", None).is_err());
-        assert!(NuevaLeccion::parse("Intro", "archivo", None, "x", None).is_err());
+        assert!(NuevaLeccion::parse("Intro", "archivo", None, "", None).is_ok(), "la clase con solo archivos");
         let l = NuevaLeccion::parse(" Intro ", "video", Some(5), "", Some("https://youtube.com/watch?v=dQw4w9WgXcQ")).unwrap();
         assert_eq!(l.video.map(|v| v.to_string()).as_deref(), Some("youtube:dQw4w9WgXcQ"));
         assert_eq!(l.titulo, "Intro");

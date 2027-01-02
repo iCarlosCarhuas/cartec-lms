@@ -43,7 +43,7 @@ String formatoTamano(int bytes) {
 class MaterialCurso {
   final String id, titulo, nombreArchivo, tipoMime, categoria, estado;
   final String? moduloId, leccionId;
-  /// 'practica' = documento de práctica; 'material' = el resto.
+  /// Grupo en que lo ve el alumno: ver [seccionesMaterial].
   final String seccion;
   final int tamanoBytes;
   bool get esPractica => seccion == 'practica';
@@ -171,3 +171,24 @@ String ubicacionMaterial(MaterialCurso m, List<Modulo> modulos,
   }
   return general;
 }
+
+/// Los grupos de archivos dentro de una lección (y del curso), en el
+/// orden en que el alumno los ve.
+const seccionesMaterial = <(String, String)>[
+  ('video', 'Video de la clase'),
+  ('material', 'Material principal'),
+  ('practica', 'Ejercicios y práctica'),
+  ('fuentes', 'Fuentes'),
+  ('complementario', 'Material complementario'),
+];
+
+String seccionLegible(String s) => seccionesMaterial.firstWhere((e) => e.$1 == s, orElse: () => ('', 'Material principal')).$2;
+
+/// Grupo que se propone al elegir el archivo: un video va a "Video de la
+/// clase" y el resto a "Material principal". El docente lo cambia.
+String seccionSugerida(String nombreArchivo) =>
+    tiposPermitidos[extensionDe(nombreArchivo)]?.categoria == 'video' ? 'video' : 'material';
+
+/// Archivos del curso que NO están dentro de una lección (los de una
+/// lección se ven dentro de ella).
+bool fueraDeLeccion(MaterialCurso m) => m.leccionId == null;

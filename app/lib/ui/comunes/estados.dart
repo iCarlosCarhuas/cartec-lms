@@ -263,3 +263,46 @@ Future<bool> confirmar(BuildContext context,
   );
   return r ?? false;
 }
+
+/// Pide un texto corto (un título). Devuelve null si se cancela.
+Future<String?> pedirTexto(BuildContext context,
+        {required String titulo, required String etiqueta, String inicial = '', String accion = 'Crear'}) =>
+    showDialog<String>(
+        context: context, builder: (_) => _DialogoTexto(titulo: titulo, etiqueta: etiqueta, inicial: inicial, accion: accion));
+
+class _DialogoTexto extends StatefulWidget {
+  const _DialogoTexto({required this.titulo, required this.etiqueta, required this.inicial, required this.accion});
+  final String titulo, etiqueta, inicial, accion;
+  @override
+  State<_DialogoTexto> createState() => _DialogoTextoState();
+}
+
+class _DialogoTextoState extends State<_DialogoTexto> {
+  late final _c = TextEditingController(text: widget.inicial);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _listo() {
+    if (_c.text.trim().length >= 2) Navigator.pop(context, _c.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.titulo),
+        content: TextField(
+          controller: _c,
+          autofocus: true,
+          maxLength: 160,
+          decoration: InputDecoration(labelText: widget.etiqueta),
+          onSubmitted: (_) => _listo(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          FilledButton(onPressed: _listo, child: Text(widget.accion)),
+        ],
+      );
+}

@@ -318,6 +318,15 @@ impl RepositorioMateriales for Caido {
     async fn marcar_subido(&self, _: &Contexto, _: MaterialId, _: u64, _: &str) -> Resultado<EstadoMaterial> {
         caido()
     }
+    async fn reubicar(
+        &self,
+        _: &Contexto,
+        _: MaterialId,
+        _: dominio::materiales::UbicacionMaterial,
+        _: dominio::materiales::SeccionMaterial,
+    ) -> Resultado<()> {
+        caido()
+    }
     async fn eliminar(&self, _: &Contexto, _: MaterialId) -> Resultado<ClaveObjeto> {
         caido()
     }

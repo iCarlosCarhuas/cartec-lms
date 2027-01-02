@@ -76,7 +76,18 @@ begin
   delete from public.materiales where id = r.material_id;
   select * into r from public.registrar_material_en(v_curso, null, null, 'Práctica 3', 'p3.pdf', 'application/pdf', 10, 'practica');
   assert (select seccion from public.materiales where id = r.material_id) = 'practica', 'queda en Práctica';
+  -- La lección es la clase: se mueve el archivo a una lección sin texto y
+  -- se le cambia la categoría.
+  v_mod := public.crear_modulo(v_curso, 'Sesión 01');
+  declare v_lec uuid := public.crear_leccion(v_mod, 'Clase 1: caída libre', 'archivo', null, '', null, null);
+  begin
+    perform public.reubicar_material(r.material_id, null, v_lec, 'fuentes');
+    assert (select leccion_id from public.materiales where id = r.material_id) = v_lec, 'movido a la lección';
+    assert (select seccion from public.materiales where id = r.material_id) = 'fuentes', 'ahora en Fuentes';
+    perform pruebas.espera_error(format($q$select public.reubicar_material(%L, null, null, 'otra')$q$, r.material_id), 'RESPUESTA_INVALIDA');
+  end;
   delete from public.materiales where id = r.material_id;
+  delete from public.modulos where id = v_mod;
 end $$;
 select pruebas.espera_error($q$select * from public.registrar_material_en((select id from public.cursos where titulo like 'Cinemática%'), (select id from public.modulos limit 1), (select id from public.lecciones limit 1), 'X', 'x.pdf', 'application/pdf', 10)$q$, 'RESPUESTA_INVALIDA');
 reset role;

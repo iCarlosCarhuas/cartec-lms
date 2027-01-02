@@ -49,7 +49,7 @@ impl FilaMaterial {
             curso: CursoId(self.curso_id),
             modulo: self.modulo_id.map(ModuloId),
             leccion: self.leccion_id.map(LeccionId),
-            practica: self.seccion.as_deref() == Some("practica"),
+            seccion: self.seccion.as_deref().unwrap_or("material").parse().unwrap_or_default(),
             titulo: self.titulo,
             nombre_archivo: self.nombre_archivo,
             tipo_mime: self.tipo_mime,
@@ -87,7 +87,7 @@ impl RepositorioMateriales for ClienteAmplify {
                     "p_nombre_archivo": n.nombre_archivo,
                     "p_tipo_mime": n.tipo_mime,
                     "p_tamano_bytes": n.tamano_bytes,
-                    "p_seccion": if n.practica { "practica" } else { "material" },
+                    "p_seccion": n.seccion.como_texto(),
                 }),
             )
             .await?;
@@ -121,6 +121,28 @@ impl RepositorioMateriales for ClienteAmplify {
             .rpc(ctx, "marcar_material_subido", json!({ "p_material": id.0, "p_tamano_real": tamano_real, "p_tipo_real": tipo_real }))
             .await?;
         estado.parse()
+    }
+
+    async fn reubicar(
+        &self,
+        ctx: &Contexto,
+        id: MaterialId,
+        ubicacion: UbicacionMaterial,
+        seccion: dominio::materiales::SeccionMaterial,
+    ) -> Resultado<()> {
+        let _: serde_json::Value = self
+            .rpc(
+                ctx,
+                "reubicar_material",
+                json!({
+                    "p_material": id.0,
+                    "p_modulo": ubicacion.modulo().map(|m| m.0),
+                    "p_leccion": ubicacion.leccion().map(|l| l.0),
+                    "p_seccion": seccion.como_texto(),
+                }),
+            )
+            .await?;
+        Ok(())
     }
 
     async fn eliminar(&self, ctx: &Contexto, id: MaterialId) -> Resultado<ClaveObjeto> {

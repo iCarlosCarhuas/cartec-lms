@@ -104,7 +104,7 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/mi-aprendizaje", get(mi_aprendizaje))
         // Materiales: la API solo firma URL; el archivo va directo a S3.
         .route("/v1/cursos/{curso}/materiales", get(materiales).post(preparar_subida))
-        .route("/v1/materiales/{material}", delete(eliminar_material))
+        .route("/v1/materiales/{material}", delete(eliminar_material).patch(reubicar_material))
         .route("/v1/materiales/{material}/partes", post(urls_partes))
         .route("/v1/materiales/{material}/completar", post(completar_subida))
         .route("/v1/materiales/{material}/cancelar", post(cancelar_subida))
@@ -589,6 +589,18 @@ async fn materiales(State(lms): Estado, Ctx(ctx): Ctx, Path(curso): Path<String>
     Ok(Json(lms.materiales_curso(&ctx, id(&curso)?).await?.into_iter().map(Into::into).collect()))
 }
 
+async fn reubicar_material(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(material): Path<String>,
+    Json(b): Json<ReubicarMaterialIn>,
+) -> RespuestaApi<StatusCode> {
+    let donde =
+        dominio::materiales::UbicacionMaterial::desde(b.modulo_id.map(dominio::ids::ModuloId), b.leccion_id.map(dominio::ids::LeccionId))?;
+    lms.reubicar_material(&ctx, id(&material)?, donde, b.seccion.parse()?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn preparar_subida(
     State(lms): Estado,
     Ctx(ctx): Ctx,
@@ -597,13 +609,9 @@ async fn preparar_subida(
 ) -> RespuestaApi<(StatusCode, Json<PlanOut>)> {
     let donde =
         dominio::materiales::UbicacionMaterial::desde(b.modulo_id.map(dominio::ids::ModuloId), b.leccion_id.map(dominio::ids::LeccionId))?;
-    let practica = match b.seccion.as_deref() {
-        None | Some("material") => false,
-        Some("practica") => true,
-        Some(_) => return Err(dominio::ErrorDominio::validacion("la sección debe ser material o practica").into()),
-    };
+    let seccion: dominio::materiales::SeccionMaterial = b.seccion.as_deref().unwrap_or("material").parse()?;
     let (mid, plan) =
-        lms.preparar_subida(&ctx, id(&curso)?, donde, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes, practica).await?;
+        lms.preparar_subida(&ctx, id(&curso)?, donde, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes, seccion).await?;
     Ok((StatusCode::CREATED, Json(PlanOut::de(mid.0, plan))))
 }
 

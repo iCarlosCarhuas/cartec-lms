@@ -17,10 +17,12 @@ IconData iconoMaterial(String categoria) => switch (categoria) {
 
 /// Sección "Materiales" del editor del curso: lista y subida.
 class SeccionMaterialesDocente extends StatefulWidget {
-  const SeccionMaterialesDocente({super.key, required this.dep, required this.cursoId, required this.modulos});
+  const SeccionMaterialesDocente({super.key, required this.dep, required this.cursoId, required this.modulos, this.alCambiar});
   final Dependencias dep;
   final String cursoId;
   final List<Modulo> modulos;
+  /// Avisa al editor cuando algo cambió (p. ej. se subió a una lección).
+  final VoidCallback? alCambiar;
   @override
   State<SeccionMaterialesDocente> createState() => _SeccionMaterialesDocenteState();
 }
@@ -35,8 +37,9 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
       builder: (_) => DialogoSubida(dep: widget.dep, cursoId: widget.cursoId, modulos: widget.modulos),
     );
     if (n != null && n > 0) {
-      if (mounted) avisar(context, n == 1 ? 'Material subido.' : 'Se subieron $n materiales.', exito: true);
+      if (mounted) avisar(context, n == 1 ? 'Archivo subido.' : 'Se subieron $n archivos.', exito: true);
       setState(() => _clave = UniqueKey());
+      widget.alCambiar?.call();
     }
   }
 
@@ -89,8 +92,8 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         EncabezadoSeccion(
-          titulo: 'Materiales',
-          subtitulo: 'PDF, Word, Excel, PowerPoint, imágenes y videos MP4 (hasta 4 GB).',
+          titulo: 'Archivos generales del curso',
+          subtitulo: 'Lo de una clase súbelo dentro de su lección. Aquí va lo que sirve para todo el curso: sílabo, formulario, reglamento.',
           accion: Wrap(spacing: Espacio.s, runSpacing: Espacio.s, children: [
             OutlinedButton.icon(
               onPressed: _verAperturas,
@@ -100,20 +103,22 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
             FilledButton.icon(
               onPressed: _subir,
               icon: const Icon(Icons.upload_file),
-              label: const Text('Subir materiales'),
+              label: const Text('Subir archivos generales'),
             ),
           ]),
         ),
         const SizedBox(height: Espacio.l),
         VistaAsincrona<List<MaterialCurso>>(
           key: _clave,
-          cargar: () async => (await widget.dep.repo.materiales(widget.cursoId)).where((m) => !m.esPractica).toList(),
+          cargar: () async => (await widget.dep.repo.materiales(widget.cursoId))
+              .where((m) => !m.esPractica && m.moduloId == null && m.leccionId == null)
+              .toList(),
           esVacio: (l) => l.isEmpty,
           vacio: const Card(
             child: ListTile(
               leading: Icon(Icons.folder_open_outlined),
-              title: Text('Todavía no hay materiales'),
-              subtitle: Text('Sube guías, separatas o los videos de tus clases.'),
+              title: Text('Sin archivos generales'),
+              subtitle: Text('Opcional. Los archivos de cada clase se suben dentro de su lección.'),
             ),
           ),
           construir: (context, lista, _) => Card(
@@ -125,7 +130,7 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
                   subtitle: Text([
                     m.nombreArchivo,
                     formatoTamano(m.tamanoBytes),
-                    ubicacionMaterial(m, widget.modulos),
+                    seccionLegible(m.seccion),
                   ].join(' · ')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (!m.listo)
@@ -149,12 +154,24 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
 /// Se suben uno tras otro; si alguno falla, los demás siguen y el que
 /// falló queda marcado para reintentar.
 class DialogoSubida extends StatefulWidget {
-  const DialogoSubida({super.key, required this.dep, required this.cursoId, required this.modulos, this.practica = false});
+  const DialogoSubida({
+    super.key,
+    required this.dep,
+    required this.cursoId,
+    required this.modulos,
+    this.practica = false,
+    this.destino,
+    this.titulo,
+  });
   final Dependencias dep;
   final String cursoId;
   final List<Modulo> modulos;
   /// Documentos de práctica: aparecen en "Práctica" y no en "Materiales".
   final bool practica;
+  /// Lugar fijo ('l:<id>' o 'm:<id>'): no se muestra el selector de lugar.
+  final String? destino;
+  /// Título del diálogo (por ejemplo, el de la lección).
+  final String? titulo;
   @override
   State<DialogoSubida> createState() => _DialogoSubidaState();
 }
@@ -162,11 +179,13 @@ class DialogoSubida extends StatefulWidget {
 enum _EstadoArchivo { espera, subiendo, listo, error }
 
 class _Pendiente {
-  _Pendiente(this.archivo)
+  _Pendiente(this.archivo, {bool practica = false})
       : titulo = TextEditingController(text: _tituloDesde(archivo.nombre)),
+        seccion = practica ? 'practica' : seccionSugerida(archivo.nombre),
         problema = problemaArchivo(archivo.nombre, archivo.tamano);
   final ArchivoElegido archivo;
   final TextEditingController titulo;
+  String seccion;
   final String? problema; // tipo o tamaño no permitido: no se sube
   _EstadoArchivo estado = _EstadoArchivo.espera;
   int enviados = 0;
@@ -181,7 +200,7 @@ class _Pendiente {
 class _DialogoSubidaState extends State<DialogoSubida> {
   final List<_Pendiente> _archivos = [];
   /// null = todo el curso; 'm:<id>' = un módulo; 'l:<id>' = una lección.
-  String? _donde;
+  late String? _donde = widget.destino;
   String? _error;
   SubidaMaterial? _subida;
   bool _cancelado = false;
@@ -207,7 +226,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
       setState(() {
         _error = null;
         final ya = {for (final p in _archivos) '${p.archivo.nombre}|${p.archivo.tamano}'};
-        _archivos.addAll([for (final a in elegidos) if (!ya.contains('${a.nombre}|${a.tamano}')) _Pendiente(a)]);
+        _archivos.addAll([for (final a in elegidos) if (!ya.contains('${a.nombre}|${a.tamano}')) _Pendiente(a, practica: widget.practica)]);
       });
     } on UnsupportedError catch (e) {
       setState(() => _error = e.message);
@@ -251,7 +270,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
           titulo: p.titulo.text,
           moduloId: moduloId,
           leccionId: leccionId,
-          practica: widget.practica,
+          seccion: p.seccion,
           alProgreso: (n, _) {
             if (mounted) setState(() => p.enviados = n);
           },
@@ -320,6 +339,17 @@ class _DialogoSubidaState extends State<DialogoSubida> {
             maxLength: 160,
             decoration: const InputDecoration(labelText: 'Título que verán los alumnos', counterText: '', isDense: true),
           ),
+        if (p.problema == null && !widget.practica) ...[
+          const SizedBox(height: Espacio.xs),
+          DropdownButtonFormField<String>(
+            initialValue: p.seccion,
+            isExpanded: true,
+            isDense: true,
+            decoration: const InputDecoration(labelText: 'Qué es', isDense: true),
+            items: [for (final (v, t) in seccionesMaterial) DropdownMenuItem(value: v, child: Text(t))],
+            onChanged: (_subiendo || p.estado == _EstadoArchivo.listo) ? null : (v) => setState(() => p.seccion = v ?? 'material'),
+          ),
+        ],
         if (p.estado == _EstadoArchivo.subiendo) ...[
           const SizedBox(height: Espacio.xs),
           Semantics(
@@ -341,7 +371,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
     final porSubir = _porSubir.length;
     final hayErrores = _archivos.any((p) => p.estado == _EstadoArchivo.error);
     return AlertDialog(
-      title: Text(widget.practica ? 'Subir práctica' : 'Subir materiales'),
+      title: Text(widget.titulo ?? (widget.practica ? 'Subir práctica' : 'Subir materiales')),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -356,6 +386,7 @@ class _DialogoSubidaState extends State<DialogoSubida> {
                 style: TextStyle(color: ColoresCartec.gris, fontSize: 12)),
             const SizedBox(height: Espacio.m),
             for (final p in _archivos) _fila(p),
+            if (widget.destino == null)
             DropdownButtonFormField<String?>(
               initialValue: _donde,
               isExpanded: true,

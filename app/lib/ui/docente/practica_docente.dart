@@ -79,7 +79,7 @@ class _SeccionPracticaDocenteState extends State<SeccionPracticaDocente> {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         EncabezadoSeccion(
           titulo: 'Práctica',
-          subtitulo: 'Sube la hoja de práctica tal cual (PDF, Word o imagen). Los alumnos la abren en el aula con su marca de agua.',
+          subtitulo: 'Hojas de práctica del curso o de un módulo, tal cual (PDF, Word o imagen). La de una clase súbela dentro de su lección.',
           accion: FilledButton.icon(onPressed: _subir, icon: const Icon(Icons.upload_file), label: const Text('Subir práctica')),
         ),
         const SizedBox(height: Espacio.l),
@@ -88,7 +88,7 @@ class _SeccionPracticaDocenteState extends State<SeccionPracticaDocente> {
           cargar: () async {
             final r = await Future.wait([widget.dep.repo.materiales(widget.cursoId), widget.dep.repo.pedidosEjercicios(widget.cursoId)]);
             return (
-              (r[0] as List<MaterialCurso>).where((m) => m.esPractica).toList(),
+              (r[0] as List<MaterialCurso>).where((m) => m.esPractica && m.leccionId == null).toList(),
               r[1] as List<PedidoEjercicios>,
             );
           },

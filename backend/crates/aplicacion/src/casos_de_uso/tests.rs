@@ -676,7 +676,7 @@ impl RepositorioMateriales for FalsosMateriales {
             id,
             curso: CursoId(Uuid::nil()),
             modulo: None,
-            practica: false,
+            seccion: Default::default(),
             leccion: None,
             titulo: "Clase".into(),
             nombre_archivo: "clase.mp4".into(),
@@ -696,6 +696,10 @@ impl RepositorioMateriales for FalsosMateriales {
         *self.estado.lock().unwrap() = e;
         self.reg.anotar(format!("marcar:{}", e.como_texto()));
         Ok(e)
+    }
+    async fn reubicar(&self, _: &Contexto, _: MaterialId, _: UbicacionMaterial, s: dominio::materiales::SeccionMaterial) -> Resultado<()> {
+        self.reg.anotar(format!("reubicar:{}", s.como_texto()));
+        Ok(())
     }
     async fn eliminar(&self, _: &Contexto, _: MaterialId) -> Resultado<ClaveObjeto> {
         self.reg.anotar("eliminar_fila");
@@ -776,7 +780,16 @@ fn lms_materiales() -> (Lms, Arc<Registro>, Arc<FalsoAlmacen>) {
 async fn pdf_chico_se_sube_de_una_vez() {
     let (l, reg, _) = lms_materiales();
     let (_, plan) = l
-        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "guia.pdf", "application/pdf", 2 * MIB, false)
+        .preparar_subida(
+            &ctx(),
+            CursoId(Uuid::nil()),
+            UbicacionMaterial::Curso,
+            "Guía",
+            "guia.pdf",
+            "application/pdf",
+            2 * MIB,
+            Default::default(),
+        )
         .await
         .unwrap();
     assert!(matches!(plan, PlanSubida::Simple { .. }));
@@ -788,7 +801,16 @@ async fn video_grande_va_en_partes_y_se_comprueba_al_final() {
     let (l, reg, almacen) = lms_materiales();
     let tam = 100 * MIB;
     let (id, plan) = l
-        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase 1", "clase.mp4", "video/mp4", tam, false)
+        .preparar_subida(
+            &ctx(),
+            CursoId(Uuid::nil()),
+            UbicacionMaterial::Curso,
+            "Clase 1",
+            "clase.mp4",
+            "video/mp4",
+            tam,
+            Default::default(),
+        )
         .await
         .unwrap();
     let PlanSubida::Multiparte { total_partes, urls, .. } = plan else { panic!("debía ser en partes") };
@@ -811,7 +833,16 @@ async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
     let (l, reg, almacen) = lms_materiales();
     let tam = 10 * MIB;
     let (id, _) = l
-        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Clase corta", "c.mp4", "video/mp4", tam, false)
+        .preparar_subida(
+            &ctx(),
+            CursoId(Uuid::nil()),
+            UbicacionMaterial::Curso,
+            "Clase corta",
+            "c.mp4",
+            "video/mp4",
+            tam,
+            Default::default(),
+        )
         .await
         .unwrap();
     *almacen.tamano_real.lock().unwrap() = Some(tam);
@@ -830,7 +861,9 @@ async fn subida_correcta_queda_lista_y_da_enlace_largo_para_video() {
 #[tokio::test]
 async fn tipo_no_permitido_ni_llega_a_la_base() {
     let (l, reg, _) = lms_materiales();
-    let r = l.preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Script", "x.html", "text/html", 10, false).await;
+    let r = l
+        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Script", "x.html", "text/html", 10, Default::default())
+        .await;
     assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::ArchivoNoPermitido)));
     assert!(reg.vistas().is_empty());
 }
@@ -876,7 +909,16 @@ async fn con_doble_factor_el_acceso_se_revisa_recien_en_el_segundo_paso() {
 async fn pdf_convertido_llega_en_mosaicos_y_video_con_pase() {
     let (l, _, almacen) = lms_materiales();
     let (id, _) = l
-        .preparar_subida(&ctx(), CursoId(Uuid::nil()), UbicacionMaterial::Curso, "Guía", "g.pdf", "application/pdf", MIB, false)
+        .preparar_subida(
+            &ctx(),
+            CursoId(Uuid::nil()),
+            UbicacionMaterial::Curso,
+            "Guía",
+            "g.pdf",
+            "application/pdf",
+            MIB,
+            Default::default(),
+        )
         .await
         .unwrap();
     *almacen.tamano_real.lock().unwrap() = Some(MIB);

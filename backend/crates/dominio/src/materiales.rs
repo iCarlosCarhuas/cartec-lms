@@ -202,6 +202,48 @@ impl fmt::Display for ClaveObjeto {
     }
 }
 
+/// En qué grupo ve el alumno el archivo dentro de la lección (o del curso).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SeccionMaterial {
+    /// Material principal: teoría, diapositivas.
+    #[default]
+    Material,
+    /// Ejercicios y práctica.
+    Practica,
+    /// Video de la clase.
+    Video,
+    /// Fuentes y bibliografía.
+    Fuentes,
+    /// Material complementario.
+    Complementario,
+}
+
+impl SeccionMaterial {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Self::Material => "material",
+            Self::Practica => "practica",
+            Self::Video => "video",
+            Self::Fuentes => "fuentes",
+            Self::Complementario => "complementario",
+        }
+    }
+}
+
+impl std::str::FromStr for SeccionMaterial {
+    type Err = ErrorDominio;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "material" => Ok(Self::Material),
+            "practica" => Ok(Self::Practica),
+            "video" => Ok(Self::Video),
+            "fuentes" => Ok(Self::Fuentes),
+            "complementario" => Ok(Self::Complementario),
+            _ => Err(ErrorDominio::validacion("la categoría debe ser material, practica, video, fuentes o complementario")),
+        }
+    }
+}
+
 /// Lo que el docente declara antes de subir.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NuevoMaterial {
@@ -210,8 +252,8 @@ pub struct NuevoMaterial {
     pub tipo_mime: String,
     pub tamano_bytes: u64,
     pub categoria: Categoria,
-    /// Documento de práctica (aparece en "Práctica", no en "Materiales").
-    pub practica: bool,
+    /// Grupo en que lo ve el alumno (material principal, práctica…).
+    pub seccion: SeccionMaterial,
 }
 
 impl NuevoMaterial {
@@ -236,7 +278,7 @@ impl NuevoMaterial {
             tipo_mime: tipo_mime.to_owned(),
             tamano_bytes,
             categoria,
-            practica: false,
+            seccion: SeccionMaterial::Material,
         })
     }
 
@@ -298,7 +340,7 @@ pub struct Material {
     pub curso: CursoId,
     pub modulo: Option<ModuloId>,
     pub leccion: Option<LeccionId>,
-    pub practica: bool,
+    pub seccion: SeccionMaterial,
     pub titulo: String,
     pub nombre_archivo: String,
     pub tipo_mime: String,

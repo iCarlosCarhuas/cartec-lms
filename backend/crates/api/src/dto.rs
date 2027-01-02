@@ -772,6 +772,16 @@ pub struct NuevoMaterialIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ReubicarMaterialIn {
+    #[serde(default)]
+    pub modulo_id: Option<Uuid>,
+    #[serde(default)]
+    pub leccion_id: Option<Uuid>,
+    pub seccion: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PartesIn {
     pub upload_id: String,
     pub numeros: Vec<u32>,
@@ -851,7 +861,7 @@ impl From<Material> for MaterialOut {
             id: m.id.0,
             modulo_id: m.modulo.map(|x| x.0),
             leccion_id: m.leccion.map(|l| l.0),
-            seccion: if m.practica { "practica" } else { "material" },
+            seccion: m.seccion.como_texto(),
             titulo: m.titulo,
             nombre_archivo: m.nombre_archivo,
             tipo_mime: m.tipo_mime,

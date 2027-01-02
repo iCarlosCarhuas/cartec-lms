@@ -219,6 +219,14 @@ pub trait RepositorioMateriales: Send + Sync {
     async fn de_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<Vec<Material>>;
     async fn uno(&self, ctx: &Contexto, id: MaterialId) -> Resultado<Material>;
     async fn marcar_subido(&self, ctx: &Contexto, id: MaterialId, tamano_real: u64, tipo_real: &str) -> Resultado<EstadoMaterial>;
+    /// Mueve el archivo (curso, módulo o lección) y/o cambia su categoría.
+    async fn reubicar(
+        &self,
+        ctx: &Contexto,
+        id: MaterialId,
+        ubicacion: UbicacionMaterial,
+        seccion: dominio::materiales::SeccionMaterial,
+    ) -> Resultado<()>;
     /// Borra la fila y devuelve la clave del objeto para borrarlo de S3.
     async fn eliminar(&self, ctx: &Contexto, id: MaterialId) -> Resultado<ClaveObjeto>;
     /// Registra que quien llama abre el material (con tope por hora) y

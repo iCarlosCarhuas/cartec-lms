@@ -145,13 +145,14 @@ void main() {
     r.go('/cursos/c1');
     await t.pumpAndSettle();
     expect(find.text('Materiales del curso'), findsOneWidget);
-    expect(find.text('Clase grabada: velocidad'), findsOneWidget);
+    expect(find.text('Separata de ejercicios'), findsOneWidget);
+    expect(find.text('Clase grabada: velocidad'), findsNothing, reason: 'el de una lección se ve dentro de la lección');
 
     r.go('/ensenar/cursos/c1');
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('Subir materiales'));
+    await t.ensureVisible(find.text('Subir archivos generales'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Subir materiales'));
+    await t.tap(find.text('Subir archivos generales'));
     await t.pumpAndSettle();
     await t.tap(find.text('Elegir archivos'));
     await t.pumpAndSettle();

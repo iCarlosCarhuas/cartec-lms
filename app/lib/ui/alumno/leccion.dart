@@ -6,6 +6,7 @@ import '../../dominio/modelos.dart';
 import '../../tema/tema_cartec.dart';
 import '../comunes/estados.dart';
 import '../comunes/piezas.dart';
+import 'materiales_alumno.dart' show ArchivosDeLeccion;
 import '../comunes/texto_leccion.dart';
 import '../comunes/video_incrustado.dart';
 import '../publico/curso.dart' show duracion, iconoLeccion;
@@ -100,16 +101,7 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
                   Card(
                     child: Padding(padding: const EdgeInsets.all(Espacio.xl), child: TextoLeccion(d.contenido.cuerpo)),
                   ),
-                if (d.contenido.tieneArchivo) ...[
-                  const SizedBox(height: Espacio.l),
-                  const Card(
-                    child: ListTile(
-                      leading: Icon(Icons.attach_file),
-                      title: Text('Esta lección tiene un archivo adjunto'),
-                      subtitle: Text('La descarga se habilitará pronto.'),
-                    ),
-                  ),
-                ],
+                ArchivosDeLeccion(dep: widget.dep, cursoId: widget.cursoId, leccionId: widget.leccionId),
                 const SizedBox(height: Espacio.xl),
                 _BarraAcciones(
                   completada: completada,

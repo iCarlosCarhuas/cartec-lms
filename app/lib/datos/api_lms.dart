@@ -84,7 +84,8 @@ abstract class RepositorioLms {
   Future<void> crearPedidoEjercicios(String cursoId, NuevoPedido p, {String? materialId, String? ejercicioId});
   Future<void> cancelarPedidoEjercicios(String pedidoId);
   Future<PlanSubida> prepararSubida(String cursoId,
-      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId, bool practica = false});
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId, String seccion = 'material'});
+  Future<void> reubicarMaterial(String materialId, {String? moduloId, String? leccionId, required String seccion});
   Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros);
   Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}});
   Future<void> cancelarSubida(String materialId, {String? uploadId});
@@ -427,7 +428,7 @@ class ApiLms implements RepositorioLms {
           required int tamanoBytes,
           String? moduloId,
           String? leccionId,
-          bool practica = false}) async =>
+          String seccion = 'material'}) async =>
       PlanSubida.fromJson(await _pedir('POST', '/v1/cursos/$cursoId/materiales', cuerpo: {
         'titulo': titulo.trim(),
         'nombre_archivo': nombreArchivo,
@@ -435,8 +436,13 @@ class ApiLms implements RepositorioLms {
         'tamano_bytes': tamanoBytes,
         'modulo_id': moduloId,
         'leccion_id': leccionId,
-        if (practica) 'seccion': 'practica',
+        if (seccion != 'material') 'seccion': seccion,
       }) as Map<String, dynamic>);
+
+  @override
+  Future<void> reubicarMaterial(String materialId, {String? moduloId, String? leccionId, required String seccion}) =>
+      _pedir('PATCH', '/v1/materiales/${Uri.encodeComponent(materialId)}',
+          cuerpo: {'modulo_id': moduloId, 'leccion_id': leccionId, 'seccion': seccion});
 
   @override
   Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros) async =>

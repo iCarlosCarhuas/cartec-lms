@@ -154,6 +154,17 @@ pub(crate) fn reescribir_playlist(playlist: &str, base: &str, query: &str, pase:
 }
 
 impl Lms {
+    pub async fn reubicar_material(
+        &self,
+        ctx: &Contexto,
+        id: MaterialId,
+        ubicacion: UbicacionMaterial,
+        seccion: dominio::materiales::SeccionMaterial,
+    ) -> Resultado<()> {
+        ctx.requiere_sesion()?;
+        self.materiales.reubicar(ctx, id, ubicacion, seccion).await
+    }
+
     #[allow(clippy::too_many_arguments)] // campos del formulario
     pub async fn preparar_subida(
         &self,
@@ -164,11 +175,11 @@ impl Lms {
         nombre_archivo: &str,
         tipo_mime: &str,
         tamano_bytes: u64,
-        practica: bool,
+        seccion: dominio::materiales::SeccionMaterial,
     ) -> Resultado<(MaterialId, PlanSubida)> {
         ctx.requiere_sesion()?;
         let mut nuevo = NuevoMaterial::parse(titulo, nombre_archivo, tipo_mime, tamano_bytes)?;
-        nuevo.practica = practica;
+        nuevo.seccion = seccion;
         // 1. La base revisa permiso, tipo, tamaño y cuota, y decide la clave.
         let reg = self.materiales.registrar(ctx, curso, ubicacion, &nuevo).await?;
         // 2. Recién ahora se firma (si S3 falla, se borra la fila).

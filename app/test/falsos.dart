@@ -342,8 +342,33 @@ class RepoFalso implements RepositorioLms {
         'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 1 * mib, 'estado': 'listo',
         'seccion': 'practica',
       }),
+      MaterialCurso.fromJson({
+        'id': 'fue1', 'leccion_id': 'l1', 'titulo': 'Libro de Física, cap. 2', 'nombre_archivo': 'cap2.pdf',
+        'tipo_mime': 'application/pdf', 'categoria': 'documento', 'tamano_bytes': 1 * mib, 'estado': 'listo',
+        'seccion': 'fuentes',
+      }),
+      MaterialCurso.fromJson({
+        'id': 'sue1', 'modulo_id': 'm1', 'leccion_id': null, 'titulo': 'Diapositivas sesión 1', 'nombre_archivo': 's1.pptx',
+        'tipo_mime': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'categoria': 'documento',
+        'tamano_bytes': 1 * mib, 'estado': 'listo',
+      }),
     ];
   }
+
+  @override
+  Future<String> crearLeccion(String moduloId,
+      {required String titulo, required String tipo, int? duracionMin, String cuerpo = '', String? urlVideo}) async {
+    llamadas.add('crearLeccion:$moduloId:$tipo:$titulo');
+    return 'lnueva';
+  }
+
+  @override
+  Future<ContenidoLeccion> contenido(String leccionId) async =>
+      ContenidoLeccion.fromJson({'cuerpo': 'Texto de la clase.', 'video': null, 'tiene_archivo': false});
+
+  @override
+  Future<void> reubicarMaterial(String materialId, {String? moduloId, String? leccionId, required String seccion}) async =>
+      llamadas.add('reubicar:$materialId:${leccionId ?? moduloId ?? 'curso'}:$seccion');
 
   @override
   Future<List<AperturasAlumno>> aperturas(String cursoId, {int dias = 7}) async {
@@ -361,8 +386,9 @@ class RepoFalso implements RepositorioLms {
 
   @override
   Future<PlanSubida> prepararSubida(String cursoId,
-      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId, bool practica = false}) async {
-    if (practica) llamadas.add('practica');
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId, String seccion = 'material'}) async {
+    if (seccion != 'material') llamadas.add(seccion);
+    if (leccionId != null) llamadas.add('enLeccion:$leccionId');
     llamadas.add('preparar:$tipoMime:$tamanoBytes');
     if (moduloId != null) llamadas.add('en-modulo:$moduloId');
     if (leccionId != null) llamadas.add('en-leccion:$leccionId');
