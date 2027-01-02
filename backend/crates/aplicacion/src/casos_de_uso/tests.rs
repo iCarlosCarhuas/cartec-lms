@@ -345,6 +345,7 @@ fn lms(registro_abierto: bool, lecciones: usize, certifica: bool) -> (Lms, Arc<R
             generador: Arc::new(crate::puertos::GeneradorApagado),
             cursos: Arc::new(FalsosCursos(reg.clone())),
             pedidos: Arc::new(FalsosPedidos(reg.clone())),
+            matricula: Arc::new(FalsaMatricula(reg.clone())),
         },
         reg,
     )
@@ -1157,4 +1158,38 @@ async fn un_pedido_de_alternativos_no_llama_a_ninguna_ia() {
         Err(ErrorDominio::Validacion(_))
     ));
     assert!(matches!(l.cambiar_pedido(&ctx(), Uuid::nil(), "borrar", None).await, Err(ErrorDominio::Validacion(_))));
+}
+
+// ----------------------------------------------------------------------
+// Matrícula por grupos
+// ----------------------------------------------------------------------
+
+struct FalsaMatricula(Arc<Registro>);
+
+#[async_trait]
+impl RepositorioMatricula for FalsaMatricula {
+    async fn llamar(&self, _: &Contexto, op: OpMatricula, args: serde_json::Value) -> Resultado<serde_json::Value> {
+        self.0.anotar(format!("{}:{}", op.funcion(), args));
+        Ok(serde_json::json!(Uuid::nil()))
+    }
+}
+
+#[tokio::test]
+async fn matricula_valida_antes_de_llamar_a_la_base() {
+    use crate::matricula::{DatosHorario, DatosPeriodo};
+    let (l, reg) = lms(true, 1, false);
+    let mal = DatosPeriodo { id: None, nombre: "Ciclo I", inicio: "2027-03-31", fin: "2027-03-01", plan: None };
+    assert!(matches!(l.guardar_periodo(&ctx(), "cartec", mal).await, Err(ErrorDominio::Validacion(_))));
+    let bien = DatosPeriodo { id: None, nombre: " Ciclo I ", inicio: "2027-03-01", fin: "2027-07-31", plan: None };
+    l.guardar_periodo(&ctx(), "cartec", bien).await.unwrap();
+    assert!(reg.vistas().iter().any(|v| v.starts_with("guardar_periodo:") && v.contains("\"Ciclo I\"")));
+    let choque = DatosHorario { id: None, curso: Uuid::nil(), dia: 8, inicio: "08:00", fin: "09:00", lugar: None };
+    assert!(matches!(l.guardar_horario(&ctx(), Uuid::nil(), choque).await, Err(ErrorDominio::Validacion(_))));
+    let al_reves = DatosHorario { id: None, curso: Uuid::nil(), dia: 1, inicio: "10:00", fin: "09:00", lugar: None };
+    assert!(matches!(l.guardar_horario(&ctx(), Uuid::nil(), al_reves).await, Err(ErrorDominio::Validacion(_))));
+    assert!(matches!(l.calendario(&ctx(), "cartec", "2027-01-01", "2027-05-01", None).await, Err(ErrorDominio::Validacion(_))));
+    assert!(matches!(
+        l.asignar_curso_alumno(&ctx(), Uuid::nil(), Uuid::nil(), Uuid::nil(), Some("borrar")).await,
+        Err(ErrorDominio::Validacion(_))
+    ));
 }

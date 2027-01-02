@@ -770,6 +770,112 @@ pub struct NuevoMaterialIn {
     pub seccion: Option<String>,
 }
 
+// ---------------- Matrícula por grupos ----------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsarIn {
+    pub usar: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeriodoMatriculaIn {
+    #[serde(default)]
+    pub id: Option<Uuid>,
+    pub nombre: String,
+    pub inicio: String,
+    pub fin: String,
+    #[serde(default)]
+    pub plan_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GrupoIn {
+    #[serde(default)]
+    pub id: Option<Uuid>,
+    pub nombre: String,
+    #[serde(default)]
+    pub turno: Option<String>,
+    #[serde(default)]
+    pub cupo: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CursoEnGrupoIn {
+    pub curso_id: Uuid,
+    pub poner: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HorarioIn {
+    #[serde(default)]
+    pub id: Option<Uuid>,
+    pub curso_id: Uuid,
+    pub dia: u8,
+    pub inicio: String,
+    pub fin: String,
+    #[serde(default)]
+    pub lugar: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocenteACargoIn {
+    #[serde(default)]
+    pub grupo_id: Option<Uuid>,
+    pub usuario_id: String,
+    pub poner: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MatricularIn {
+    pub autorizado_id: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrasladarIn {
+    pub grupo_id: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AsignarCursoIn {
+    pub curso_id: Uuid,
+    pub periodo_id: Uuid,
+    #[serde(default)]
+    pub tipo: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub struct BuscarAlumnosQ {
+    #[serde(default)]
+    pub texto: Option<String>,
+    #[serde(default)]
+    pub periodo: Option<Uuid>,
+    #[serde(default)]
+    pub grupo: Option<Uuid>,
+    #[serde(default)]
+    pub curso: Option<Uuid>,
+    #[serde(default)]
+    pub acceso: Option<String>,
+    #[serde(default)]
+    pub sin_grupo: Option<bool>,
+}
+
+#[derive(Deserialize)]
+pub struct CalendarioQ {
+    pub desde: String,
+    pub hasta: String,
+    #[serde(default)]
+    pub grupo: Option<Uuid>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReubicarMaterialIn {

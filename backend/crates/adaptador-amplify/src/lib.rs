@@ -19,6 +19,7 @@ mod ejercicios;
 mod errores;
 mod gestion;
 mod materiales;
+mod matricula;
 mod notificador;
 mod pedidos;
 

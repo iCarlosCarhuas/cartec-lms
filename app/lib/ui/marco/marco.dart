@@ -29,8 +29,10 @@ class MarcoApp extends StatelessWidget {
         const _Destino('/', 'Inicio', Icons.home_outlined, Icons.home),
         const _Destino('/cursos', 'Cursos', Icons.menu_book_outlined, Icons.menu_book),
         const _Destino('/mi-aprendizaje', 'Mi aprendizaje', Icons.school_outlined, Icons.school),
+        if (sesion.conectado) const _Destino('/calendario', 'Calendario', Icons.calendar_month_outlined, Icons.calendar_month),
         if (perfil.puedeEnsenar) const _Destino('/ensenar', 'Enseñar', Icons.edit_note_outlined, Icons.edit_note),
         if (perfil.esAdmin) const _Destino('/institucion', 'Institución', Icons.apartment_outlined, Icons.apartment),
+        if (perfil.esAdmin) const _Destino('/matricula', 'Alumnos y grupos', Icons.groups_2_outlined, Icons.groups_2),
         if (perfil.esAdmin) const _Destino('/cartec-dashboard', 'Dashboard', Icons.how_to_reg_outlined, Icons.how_to_reg),
         const _Destino('/verificar', 'Certificados', Icons.verified_outlined, Icons.verified),
       ];
@@ -68,8 +70,10 @@ class MarcoApp extends StatelessWidget {
     if (ancho < Pantalla.tableta) {
       // En el celular caben 5 destinos; el resto va al menú de usuario.
       // Lo que no entra va al menú de la cuenta (Mi aprendizaje, Certificados).
-      var abajo = destinos.length > 5 ? destinos.where((d) => d.ruta != '/verificar').toList() : destinos;
-      if (abajo.length > 5) abajo = abajo.where((d) => d.ruta != '/mi-aprendizaje').toList();
+      const prioridad = ['/', '/cursos', '/ensenar', '/mi-aprendizaje', '/calendario', '/matricula', '/institucion', '/cartec-dashboard', '/verificar'];
+      final abajo = [
+        for (final r in prioridad) ...destinos.where((d) => d.ruta == r),
+      ].take(5).toList();
       final i = abajo.indexWhere((d) => d.ruta == destinos[indice].ruta);
       return Scaffold(
         appBar: _BarraSuperior(sesion: sesion, perfil: perfil, conLogo: true),
@@ -257,6 +261,11 @@ class _MenuUsuario extends StatelessWidget {
         ),
         const PopupMenuDivider(),
         const PopupMenuItem(value: '/mi-aprendizaje', child: ListTile(leading: Icon(Icons.school_outlined), title: Text('Mi aprendizaje'))),
+        const PopupMenuItem(value: '/calendario', child: ListTile(leading: Icon(Icons.calendar_month_outlined), title: Text('Calendario'))),
+        if (perfil.esAdmin)
+          const PopupMenuItem(value: '/matricula', child: ListTile(leading: Icon(Icons.groups_2_outlined), title: Text('Alumnos y grupos'))),
+        if (perfil.esAdmin)
+          const PopupMenuItem(value: '/institucion', child: ListTile(leading: Icon(Icons.apartment_outlined), title: Text('Institución'))),
         if (perfil.esAdmin)
           const PopupMenuItem(
               value: '/cartec-dashboard', child: ListTile(leading: Icon(Icons.how_to_reg_outlined), title: Text('CARTEC Dashboard'))),

@@ -17,6 +17,8 @@ import 'ui/docente/notas_curso.dart';
 import 'ui/docente/panel_docente.dart';
 import 'ui/dashboard/cartec_dashboard.dart';
 import 'ui/marco/marco.dart';
+import 'ui/matricula/calendario.dart';
+import 'ui/matricula/gestor_matricula.dart';
 import 'ui/publico/catalogo.dart';
 import 'ui/publico/curso.dart';
 import 'ui/publico/inicio.dart';
@@ -53,7 +55,7 @@ class _AulaCartecState extends State<AulaCartec> {
 }
 
 GoRouter crearRutas(Dependencias d) {
-  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard', '/seguridad'];
+  const privadas = ['/mi-aprendizaje', '/lecciones', '/materiales', '/evaluaciones', '/ensenar', '/institucion', '/cartec-dashboard', '/seguridad', '/matricula', '/calendario'];
 
   return GoRouter(
     // Al entrar, salir o cambiar de rol se reevalúan las redirecciones.
@@ -72,10 +74,10 @@ GoRouter crearRutas(Dependencias d) {
       // no tiene el rol, vuelve al inicio. (La API rechazaría igual.)
       if (!d.perfil.cargando && d.perfil.contexto != null) {
         if (ruta.startsWith('/ensenar') && !d.perfil.puedeEnsenar) return '/';
-        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard')) && !d.perfil.esAdmin) return '/';
+        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard') || ruta.startsWith('/matricula')) && !d.perfil.esAdmin) return '/';
         // Admin sin doble factor: primero lo activa (la base tampoco le
         // deja administrar sin él).
-        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard')) && d.perfil.faltaDobleFactor) {
+        if ((ruta.startsWith('/institucion') || ruta.startsWith('/cartec-dashboard') || ruta.startsWith('/matricula')) && d.perfil.faltaDobleFactor) {
           return '/seguridad?volver=${Uri.encodeComponent(ruta)}';
         }
       }
@@ -136,6 +138,8 @@ GoRouter crearRutas(Dependencias d) {
               moduloId: s.uri.queryParameters['modulo'],
             ),
           ),
+          GoRoute(path: '/matricula', builder: (_, _) => PantallaMatricula(dep: d)),
+          GoRoute(path: '/calendario', builder: (_, _) => PantallaCalendario(dep: d)),
           GoRoute(path: '/institucion', builder: (_, _) => PantallaPanelAdmin(dep: d)),
           GoRoute(path: '/seguridad', builder: (_, s) => PantallaSeguridad(dep: d, volver: s.uri.queryParameters['volver'])),
           GoRoute(

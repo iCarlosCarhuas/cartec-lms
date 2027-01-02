@@ -73,7 +73,11 @@ class Insignia extends StatelessWidget {
       decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icono != null) ...[Icon(icono, size: 14, color: frente), const SizedBox(width: 4)],
-        Text(texto, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: frente, letterSpacing: 0.3)),
+        Flexible(
+          child: Text(texto,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: frente, letterSpacing: 0.3)),
+        ),
       ]),
     );
   }

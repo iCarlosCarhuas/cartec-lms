@@ -11,6 +11,7 @@ mod cursos;
 mod ejercicios;
 mod gestion;
 mod materiales;
+pub mod matricula;
 mod pedidos;
 pub mod puertos;
 

@@ -344,3 +344,57 @@ impl GeneradorEjercicios for GeneradorApagado {
 pub trait Notificador: Send + Sync {
     async fn certificado_emitido(&self, codigo: &CodigoCertificado, evaluacion: &str) -> Resultado<()>;
 }
+
+/// Operaciones de la matrícula por grupos (migración 23). Cada una es una
+/// función de la base que revisa el rol; aquí solo se elige cuál.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpMatricula {
+    Estructura,
+    Modo,
+    GuardarPeriodo,
+    EliminarPeriodo,
+    GuardarGrupo,
+    EliminarGrupo,
+    CursoEnGrupo,
+    GuardarHorario,
+    EliminarHorario,
+    DocenteACargo,
+    Matricular,
+    Retirar,
+    Trasladar,
+    AsignarCurso,
+    Buscar,
+    MiMatricula,
+    Calendario,
+}
+
+impl OpMatricula {
+    pub fn funcion(self) -> &'static str {
+        match self {
+            Self::Estructura => "estructura_matricula",
+            Self::Modo => "usar_matricula_por_grupos",
+            Self::GuardarPeriodo => "guardar_periodo",
+            Self::EliminarPeriodo => "eliminar_periodo",
+            Self::GuardarGrupo => "guardar_grupo",
+            Self::EliminarGrupo => "eliminar_grupo",
+            Self::CursoEnGrupo => "curso_en_grupo",
+            Self::GuardarHorario => "guardar_horario",
+            Self::EliminarHorario => "eliminar_horario",
+            Self::DocenteACargo => "docente_a_cargo",
+            Self::Matricular => "matricular",
+            Self::Retirar => "retirar_matricula",
+            Self::Trasladar => "trasladar",
+            Self::AsignarCurso => "asignar_curso_alumno",
+            Self::Buscar => "buscar_alumnos",
+            Self::MiMatricula => "mi_matricula",
+            Self::Calendario => "calendario",
+        }
+    }
+}
+
+#[async_trait]
+pub trait RepositorioMatricula: Send + Sync {
+    /// Llama a la función de la base con sus argumentos (p_*). Devuelve lo
+    /// que ella devuelve (JSON, un id o nada).
+    async fn llamar(&self, ctx: &Contexto, op: OpMatricula, args: serde_json::Value) -> Resultado<serde_json::Value>;
+}

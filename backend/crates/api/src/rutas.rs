@@ -91,6 +91,24 @@ pub fn router(lms: Lms, origenes_cors: Vec<HeaderValue>) -> Router {
         .route("/v1/cursos/{curso}/pedidos-ejercicios", get(pedidos_del_curso).post(crear_pedido))
         .route("/v1/instituciones/{slug}/pedidos-ejercicios", get(pedidos_pendientes))
         .route("/v1/pedidos-ejercicios/{id}/ejercicios", post(guardar_ejercicio_de_pedido))
+        // Matrícula por grupos
+        .route("/v1/instituciones/{slug}/matricula", get(estructura_matricula))
+        .route("/v1/instituciones/{slug}/matricula/modo", post(modo_matricula))
+        .route("/v1/instituciones/{slug}/periodos", post(guardar_periodo))
+        .route("/v1/instituciones/{slug}/alumnos/buscar", get(buscar_alumnos))
+        .route("/v1/instituciones/{slug}/mi-matricula", get(mi_matricula))
+        .route("/v1/instituciones/{slug}/calendario", get(calendario))
+        .route("/v1/periodos/{id}", delete(eliminar_periodo))
+        .route("/v1/periodos/{id}/grupos", post(guardar_grupo))
+        .route("/v1/grupos/{id}", delete(eliminar_grupo))
+        .route("/v1/grupos/{id}/cursos", post(curso_en_grupo))
+        .route("/v1/grupos/{id}/horarios", post(guardar_horario))
+        .route("/v1/grupos/{id}/matriculas", post(matricular))
+        .route("/v1/horarios/{id}", delete(eliminar_horario))
+        .route("/v1/cursos/{curso}/docentes", post(docente_a_cargo))
+        .route("/v1/matriculas/{id}/retirar", post(retirar_matricula))
+        .route("/v1/matriculas/{id}/trasladar", post(trasladar))
+        .route("/v1/alumnos/{id}/cursos", post(asignar_curso_alumno))
         .route("/v1/pedidos-ejercicios/{id}/{accion}", post(cambiar_pedido))
         .route("/v1/cursos/{curso}/publicar", post(publicar_curso))
         .route("/v1/cursos/{curso}/modulos", post(crear_modulo))
@@ -757,3 +775,136 @@ async fn eliminar_material(State(lms): Estado, Ctx(ctx): Ctx, Path(material): Pa
 
 #[cfg(test)]
 mod tests;
+
+// ----------------------------------------------------------------------
+// Matrícula por grupos
+// ----------------------------------------------------------------------
+
+async fn estructura_matricula(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.estructura_matricula(&ctx, &slug).await?))
+}
+
+async fn modo_matricula(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>, Json(b): Json<UsarIn>) -> RespuestaApi<StatusCode> {
+    lms.usar_matricula_por_grupos(&ctx, &slug, b.usar).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_periodo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Json(b): Json<PeriodoMatriculaIn>,
+) -> RespuestaApi<Json<IdOut>> {
+    let d = aplicacion::matricula::DatosPeriodo { id: b.id, nombre: &b.nombre, inicio: &b.inicio, fin: &b.fin, plan: b.plan_id };
+    Ok(Json(IdOut { id: lms.guardar_periodo(&ctx, &slug, d).await? }))
+}
+
+async fn eliminar_periodo(State(lms): Estado, Ctx(ctx): Ctx, Path(p): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_periodo(&ctx, uuid_de(&p)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_grupo(State(lms): Estado, Ctx(ctx): Ctx, Path(p): Path<String>, Json(b): Json<GrupoIn>) -> RespuestaApi<Json<IdOut>> {
+    let d = aplicacion::matricula::DatosGrupo { id: b.id, nombre: &b.nombre, turno: b.turno.as_deref(), cupo: b.cupo };
+    Ok(Json(IdOut { id: lms.guardar_grupo(&ctx, uuid_de(&p)?, d).await? }))
+}
+
+async fn eliminar_grupo(State(lms): Estado, Ctx(ctx): Ctx, Path(g): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_grupo(&ctx, uuid_de(&g)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn curso_en_grupo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(g): Path<String>,
+    Json(b): Json<CursoEnGrupoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.curso_en_grupo(&ctx, uuid_de(&g)?, b.curso_id, b.poner).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn guardar_horario(State(lms): Estado, Ctx(ctx): Ctx, Path(g): Path<String>, Json(b): Json<HorarioIn>) -> RespuestaApi<Json<IdOut>> {
+    let d = aplicacion::matricula::DatosHorario {
+        id: b.id,
+        curso: b.curso_id,
+        dia: b.dia,
+        inicio: &b.inicio,
+        fin: &b.fin,
+        lugar: b.lugar.as_deref(),
+    };
+    Ok(Json(IdOut { id: lms.guardar_horario(&ctx, uuid_de(&g)?, d).await? }))
+}
+
+async fn eliminar_horario(State(lms): Estado, Ctx(ctx): Ctx, Path(h): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.eliminar_horario(&ctx, uuid_de(&h)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn docente_a_cargo(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(c): Path<String>,
+    Json(b): Json<DocenteACargoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.docente_a_cargo(&ctx, uuid_de(&c)?, b.grupo_id, &b.usuario_id, b.poner).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn matricular(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(g): Path<String>,
+    Json(b): Json<MatricularIn>,
+) -> RespuestaApi<(StatusCode, Json<IdOut>)> {
+    Ok((StatusCode::CREATED, Json(IdOut { id: lms.matricular(&ctx, uuid_de(&g)?, b.autorizado_id).await? })))
+}
+
+async fn retirar_matricula(State(lms): Estado, Ctx(ctx): Ctx, Path(m): Path<String>) -> RespuestaApi<StatusCode> {
+    lms.retirar_matricula(&ctx, uuid_de(&m)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn trasladar(State(lms): Estado, Ctx(ctx): Ctx, Path(m): Path<String>, Json(b): Json<TrasladarIn>) -> RespuestaApi<Json<IdOut>> {
+    Ok(Json(IdOut { id: lms.trasladar(&ctx, uuid_de(&m)?, b.grupo_id).await? }))
+}
+
+async fn asignar_curso_alumno(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(a): Path<String>,
+    Json(b): Json<AsignarCursoIn>,
+) -> RespuestaApi<StatusCode> {
+    lms.asignar_curso_alumno(&ctx, uuid_de(&a)?, b.curso_id, b.periodo_id, b.tipo.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn buscar_alumnos(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Query(q): Query<BuscarAlumnosQ>,
+) -> RespuestaApi<Json<serde_json::Value>> {
+    let f = aplicacion::matricula::FiltrosAlumnos {
+        texto: q.texto.as_deref(),
+        periodo: q.periodo,
+        grupo: q.grupo,
+        curso: q.curso,
+        acceso: q.acceso.as_deref(),
+        sin_grupo: q.sin_grupo.unwrap_or(false),
+    };
+    Ok(Json(lms.buscar_alumnos(&ctx, &slug, f).await?))
+}
+
+async fn mi_matricula(State(lms): Estado, Ctx(ctx): Ctx, Path(slug): Path<String>) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.mi_matricula(&ctx, &slug).await?))
+}
+
+async fn calendario(
+    State(lms): Estado,
+    Ctx(ctx): Ctx,
+    Path(slug): Path<String>,
+    Query(q): Query<CalendarioQ>,
+) -> RespuestaApi<Json<serde_json::Value>> {
+    Ok(Json(lms.calendario(&ctx, &slug, &q.desde, &q.hasta, q.grupo).await?))
+}

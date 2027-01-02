@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import '../dominio/ejercicios.dart';
 import '../dominio/materiales.dart';
+import '../dominio/matricula.dart';
 import '../dominio/modelos.dart';
 
 /// PUERTO del lado de la app: lo que la UI necesita del backend.
@@ -37,6 +38,25 @@ abstract class RepositorioLms {
   /// Vuelve el curso a como estaba antes del último cambio.
   Future<String> deshacerCurso(String cursoId);
   Future<List<CursoEnPapelera>> papelera();
+  // Matrícula por grupos
+  Future<EstructuraMatricula> estructuraMatricula();
+  Future<void> usarMatriculaPorGrupos(bool usar);
+  Future<String> guardarPeriodo({String? id, required String nombre, required String inicio, required String fin, String? planId});
+  Future<void> eliminarPeriodo(String id);
+  Future<String> guardarGrupo(String periodoId, {String? id, required String nombre, String? turno, int? cupo});
+  Future<void> eliminarGrupo(String id);
+  Future<void> cursoEnGrupo(String grupoId, String cursoId, {required bool poner});
+  Future<String> guardarHorario(String grupoId,
+      {String? id, required String cursoId, required int dia, required String inicio, required String fin, String? lugar});
+  Future<void> eliminarHorario(String id);
+  Future<void> docenteACargo(String cursoId, String usuarioId, {String? grupoId, required bool poner});
+  Future<List<AlumnoGestor>> buscarAlumnos(FiltrosAlumnos f);
+  Future<String> matricular(String grupoId, String autorizadoId);
+  Future<void> retirarMatricula(String matriculaId);
+  Future<String> trasladar(String matriculaId, String grupoId);
+  Future<void> asignarCursoAlumno(String autorizadoId, String cursoId, String periodoId, String? tipo);
+  Future<List<MiGrupo>> miMatricula();
+  Future<List<EventoCalendario>> calendario(String desde, String hasta, {String? grupoId});
   Future<void> eliminarCursoDefinitivo(String cursoId);
   Future<String> crearModulo(String cursoId, String titulo);
   Future<void> eliminarModulo(String moduloId);
@@ -254,6 +274,78 @@ class ApiLms implements RepositorioLms {
   @override
   Future<String> deshacerCurso(String cursoId) async =>
       ((await _pedir('POST', '/v1/cursos/$cursoId/deshacer')) as Map<String, dynamic>)['deshecho'] as String;
+
+  @override
+  Future<EstructuraMatricula> estructuraMatricula() async =>
+      EstructuraMatricula.fromJson(await _pedir('GET', '/v1/instituciones/$_inst/matricula') as Map<String, dynamic>);
+
+  @override
+  Future<void> usarMatriculaPorGrupos(bool usar) =>
+      _pedir('POST', '/v1/instituciones/$_inst/matricula/modo', cuerpo: {'usar': usar});
+
+  @override
+  Future<String> guardarPeriodo({String? id, required String nombre, required String inicio, required String fin, String? planId}) async =>
+      _id(await _pedir('POST', '/v1/instituciones/$_inst/periodos',
+          cuerpo: {'id': id, 'nombre': nombre.trim(), 'inicio': inicio, 'fin': fin, 'plan_id': planId}));
+
+  @override
+  Future<void> eliminarPeriodo(String id) => _pedir('DELETE', '/v1/periodos/${Uri.encodeComponent(id)}');
+
+  @override
+  Future<String> guardarGrupo(String periodoId, {String? id, required String nombre, String? turno, int? cupo}) async =>
+      _id(await _pedir('POST', '/v1/periodos/${Uri.encodeComponent(periodoId)}/grupos',
+          cuerpo: {'id': id, 'nombre': nombre.trim(), 'turno': turno, 'cupo': cupo}));
+
+  @override
+  Future<void> eliminarGrupo(String id) => _pedir('DELETE', '/v1/grupos/${Uri.encodeComponent(id)}');
+
+  @override
+  Future<void> cursoEnGrupo(String grupoId, String cursoId, {required bool poner}) =>
+      _pedir('POST', '/v1/grupos/${Uri.encodeComponent(grupoId)}/cursos', cuerpo: {'curso_id': cursoId, 'poner': poner});
+
+  @override
+  Future<String> guardarHorario(String grupoId,
+          {String? id, required String cursoId, required int dia, required String inicio, required String fin, String? lugar}) async =>
+      _id(await _pedir('POST', '/v1/grupos/${Uri.encodeComponent(grupoId)}/horarios',
+          cuerpo: {'id': id, 'curso_id': cursoId, 'dia': dia, 'inicio': inicio, 'fin': fin, 'lugar': lugar}));
+
+  @override
+  Future<void> eliminarHorario(String id) => _pedir('DELETE', '/v1/horarios/${Uri.encodeComponent(id)}');
+
+  @override
+  Future<void> docenteACargo(String cursoId, String usuarioId, {String? grupoId, required bool poner}) =>
+      _pedir('POST', '/v1/cursos/${Uri.encodeComponent(cursoId)}/docentes',
+          cuerpo: {'grupo_id': grupoId, 'usuario_id': usuarioId, 'poner': poner});
+
+  @override
+  Future<List<AlumnoGestor>> buscarAlumnos(FiltrosAlumnos f) async {
+    final q = Uri(queryParameters: f.consulta.isEmpty ? null : f.consulta).query;
+    return _lista(await _pedir('GET', '/v1/instituciones/$_inst/alumnos/buscar${q.isEmpty ? '' : '?$q'}'), AlumnoGestor.fromJson);
+  }
+
+  @override
+  Future<String> matricular(String grupoId, String autorizadoId) async =>
+      _id(await _pedir('POST', '/v1/grupos/${Uri.encodeComponent(grupoId)}/matriculas', cuerpo: {'autorizado_id': autorizadoId}));
+
+  @override
+  Future<void> retirarMatricula(String matriculaId) => _pedir('POST', '/v1/matriculas/${Uri.encodeComponent(matriculaId)}/retirar');
+
+  @override
+  Future<String> trasladar(String matriculaId, String grupoId) async =>
+      _id(await _pedir('POST', '/v1/matriculas/${Uri.encodeComponent(matriculaId)}/trasladar', cuerpo: {'grupo_id': grupoId}));
+
+  @override
+  Future<void> asignarCursoAlumno(String autorizadoId, String cursoId, String periodoId, String? tipo) =>
+      _pedir('POST', '/v1/alumnos/${Uri.encodeComponent(autorizadoId)}/cursos',
+          cuerpo: {'curso_id': cursoId, 'periodo_id': periodoId, 'tipo': tipo});
+
+  @override
+  Future<List<MiGrupo>> miMatricula() async => _lista(await _pedir('GET', '/v1/instituciones/$_inst/mi-matricula'), MiGrupo.fromJson);
+
+  @override
+  Future<List<EventoCalendario>> calendario(String desde, String hasta, {String? grupoId}) async => _lista(
+      await _pedir('GET', '/v1/instituciones/$_inst/calendario?desde=$desde&hasta=$hasta${grupoId == null ? '' : '&grupo=$grupoId'}'),
+      EventoCalendario.fromJson);
 
   @override
   Future<List<CursoEnPapelera>> papelera() async =>

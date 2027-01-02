@@ -3,6 +3,7 @@ import 'package:cartec_aula/datos/api_lms.dart';
 import 'package:cartec_aula/datos/subidor.dart';
 import 'package:cartec_aula/dominio/ejercicios.dart';
 import 'package:cartec_aula/dominio/materiales.dart';
+import 'package:cartec_aula/dominio/matricula.dart';
 import 'package:cartec_aula/dominio/modelos.dart';
 
 /// Almacén en memoria para pruebas.
@@ -412,6 +413,164 @@ class RepoFalso implements RepositorioLms {
   Future<void> cancelarSubida(String materialId, {String? uploadId}) async {
     llamadas.add('cancelar');
     cancelada = true;
+  }
+
+  // ----- Matrícula por grupos -----
+  final List<String> llamadasMatricula = [];
+  bool porGrupos = true;
+  static Map<String, dynamic> _grupo(String id, String nombre, String turno, int alumnos, {int? cupo, List<Map<String, dynamic>>? cursos}) => {
+        'id': id,
+        'nombre': nombre,
+        'turno': turno,
+        'cupo': cupo,
+        'alumnos': alumnos,
+        'cursos': cursos ?? [],
+      };
+  @override
+  Future<EstructuraMatricula> estructuraMatricula() async => EstructuraMatricula.fromJson({
+        'matricula_por_grupos': porGrupos,
+        'hoy': '2027-03-10',
+        'periodos': [
+          {
+            'id': 'per-1',
+            'nombre': 'Ciclo 2027-I',
+            'inicio': '2027-03-01',
+            'fin': '2027-07-31',
+            'plan_id': null,
+            'plan': null,
+            'vigente': true,
+            'alumnos': 2,
+            'grupos': [
+              _grupo('gru-m', '5to A', 'manana', 1, cupo: 30, cursos: [
+                {
+                  'curso_id': 'curso-1',
+                  'titulo': 'Cinemática',
+                  'docentes': [
+                    {'usuario_id': 'usr-doc', 'nombre': 'Rosa Docente'}
+                  ],
+                  'horarios': [
+                    {'id': 'hor-1', 'dia': 1, 'inicio': '08:00', 'fin': '09:30', 'lugar': 'Aula 3'}
+                  ],
+                }
+              ]),
+              _grupo('gru-t', '5to B', 'tarde', 1, cupo: 1),
+            ],
+          }
+        ],
+      });
+  @override
+  Future<void> usarMatriculaPorGrupos(bool usar) async {
+    porGrupos = usar;
+    llamadasMatricula.add('modo:$usar');
+  }
+  @override
+  Future<String> guardarPeriodo({String? id, required String nombre, required String inicio, required String fin, String? planId}) async {
+    llamadasMatricula.add('periodo:$nombre:$inicio:$fin');
+    return id ?? 'per-nuevo';
+  }
+  @override
+  Future<void> eliminarPeriodo(String id) async => llamadasMatricula.add('borrar-periodo:$id');
+  @override
+  Future<String> guardarGrupo(String periodoId, {String? id, required String nombre, String? turno, int? cupo}) async {
+    llamadasMatricula.add('grupo:$periodoId:$nombre:$turno:$cupo');
+    return id ?? 'gru-nuevo';
+  }
+  @override
+  Future<void> eliminarGrupo(String id) async => llamadasMatricula.add('borrar-grupo:$id');
+  @override
+  Future<void> cursoEnGrupo(String grupoId, String cursoId, {required bool poner}) async =>
+      llamadasMatricula.add('curso:$grupoId:$cursoId:$poner');
+  @override
+  Future<String> guardarHorario(String grupoId,
+      {String? id, required String cursoId, required int dia, required String inicio, required String fin, String? lugar}) async {
+    llamadasMatricula.add('horario:$grupoId:$cursoId:$dia:$inicio-$fin');
+    return id ?? 'hor-nuevo';
+  }
+  @override
+  Future<void> eliminarHorario(String id) async => llamadasMatricula.add('borrar-horario:$id');
+  @override
+  Future<void> docenteACargo(String cursoId, String usuarioId, {String? grupoId, required bool poner}) async =>
+      llamadasMatricula.add('docente:$cursoId:$usuarioId:$grupoId:$poner');
+  @override
+  Future<List<AlumnoGestor>> buscarAlumnos(FiltrosAlumnos f) async {
+    llamadasMatricula.add('buscar:${f.texto}:${f.periodo}');
+    final todos = [
+      AlumnoGestor.fromJson({
+        'id': 'aut-1',
+        'codigo': 'CAR-2027-0001',
+        'nombre': 'Ana Alumna',
+        'email': 'ana@correo.pe',
+        'acceso': 'vigente',
+        'vence': '2027-12-31',
+        'cuenta_creada': true,
+        'matricula': {
+          'matricula_id': 'mat-1',
+          'grupo_id': 'gru-m',
+          'grupo': '5to A',
+          'turno': 'manana',
+          'periodo_id': 'per-1',
+          'periodo': 'Ciclo 2027-I',
+        },
+      }),
+      AlumnoGestor.fromJson({
+        'id': 'aut-2',
+        'codigo': 'CAR-2027-0002',
+        'nombre': 'Bruno Pérez',
+        'email': 'bruno@correo.pe',
+        'acceso': 'vigente',
+        'vence': '2027-04-30',
+        'cuenta_creada': false,
+        'matricula': null,
+      }),
+    ];
+    return todos.where((a) => f.texto.isEmpty || a.nombre.toLowerCase().contains(f.texto.toLowerCase())).toList();
+  }
+  @override
+  Future<String> matricular(String grupoId, String autorizadoId) async {
+    llamadasMatricula.add('matricular:$grupoId:$autorizadoId');
+    return 'mat-nueva';
+  }
+  @override
+  Future<void> retirarMatricula(String matriculaId) async => llamadasMatricula.add('retirar:$matriculaId');
+  @override
+  Future<String> trasladar(String matriculaId, String grupoId) async {
+    llamadasMatricula.add('trasladar:$matriculaId:$grupoId');
+    return 'mat-trasladada';
+  }
+  @override
+  Future<void> asignarCursoAlumno(String autorizadoId, String cursoId, String periodoId, String? tipo) async =>
+      llamadasMatricula.add('asignar:$autorizadoId:$cursoId:$tipo');
+  @override
+  Future<List<MiGrupo>> miMatricula() async => [
+        MiGrupo.fromJson({'periodo': 'Ciclo 2027-I', 'inicio': '2027-03-01', 'fin': '2027-07-31', 'grupo': '5to A', 'turno': 'manana'})
+      ];
+  @override
+  Future<List<EventoCalendario>> calendario(String desde, String hasta, {String? grupoId}) async {
+    llamadasMatricula.add('calendario:$desde:$hasta');
+    return [
+      EventoCalendario.fromJson({
+        'fecha': '2027-03-08',
+        'inicio': '08:00',
+        'fin': '09:30',
+        'curso_id': 'curso-1',
+        'curso': 'Cinemática',
+        'grupo': '5to A',
+        'turno': 'manana',
+        'lugar': 'Aula 3',
+        'docentes': ['Rosa Docente'],
+      }),
+      EventoCalendario.fromJson({
+        'fecha': '2027-03-10',
+        'inicio': '15:00',
+        'fin': '16:30',
+        'curso_id': 'curso-2',
+        'curso': 'Óptica básica',
+        'grupo': '5to A',
+        'turno': 'manana',
+        'lugar': null,
+        'docentes': [],
+      }),
+    ];
   }
 
   @override
