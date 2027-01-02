@@ -66,22 +66,39 @@ XML
 mkdir -p lo/libs
 
 # Bibliotecas del sistema que LibreOffice espera y que la imagen de Lambda
-# no trae: se copian de Amazon Linux 2023 (la misma base que usa Lambda).
-docker run --rm --platform linux/arm64 -v "$PWD/lo:/lo" public.ecr.aws/amazonlinux/amazonlinux:2023 bash -ec '
-  dnf install -y -q fontconfig freetype libxslt libxml2 expat nss nspr cups-libs dbus-libs \
-      libX11 libXext libXrender libxcb libXau libpng libjpeg-turbo libtiff libstdc++ libuuid \
-      libxcrypt-compat >/dev/null
-  for f in libfontconfig.so.1 libfreetype.so.6 libexpat.so.1 libxml2.so.2 libxslt.so.1 libexslt.so.0 \
-           libnss3.so libnssutil3.so libsmime3.so libssl3.so libsoftokn3.so libfreebl3.so libfreeblpriv3.so \
-           libnspr4.so libplc4.so libplds4.so libcups.so.2 libdbus-1.so.3 libX11.so.6 libX11-xcb.so.1 \
-           libXext.so.6 libXrender.so.1 libxcb.so.1 libXau.so.6 libpng16.so.16 libbrotlidec.so.1 \
-           libbrotlicommon.so.1 libbz2.so.1 libharfbuzz.so.0 libgraphite2.so.3 libglib-2.0.so.0 libpcre2-8.so.0 \
-           libcrypt.so.1 libstdc++.so.6 libgcc_s.so.1 libuuid.so.1; do
-    for dir in /usr/lib64 /lib64; do
-      [ -e "$dir/$f" ] && cp -L "$dir/$f" /lo/libs/ && break
-    done
-  done
-'
+# no trae. Se buscan solas: (1) en la imagen de Lambda se listan las que
+# faltan; (2) en Amazon Linux 2023 (la misma base de Lambda) se instalan
+# por su nombre de biblioteca y se copian con sus dependencias; (3) se
+# vuelve a mirar, hasta que no falte ninguna.
+LAMBDA=public.ecr.aws/lambda/python:3.12-arm64
+AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023
+faltantes () {
+  docker run --rm --platform linux/arm64 --entrypoint /bin/bash -v "$PWD/lo:/tmp/lo" "$LAMBDA" -c '
+    export LD_LIBRARY_PATH=/tmp/lo/libs
+    find /tmp/lo/office/program -name "*.so*" -o -name "soffice.bin" -o -name "oosplash" | while read -r f; do
+      ldd "$f" 2>/dev/null | awk "/not found/ {print \$1}"
+    done | sort -u'
+}
+for vuelta in 1 2 3 4; do
+  FALTAN="$(faltantes)"
+  [ -z "$FALTAN" ] && break
+  echo "    Vuelta $vuelta, faltan: $(echo $FALTAN)"
+  docker run --rm --platform linux/arm64 -v "$PWD/lo:/lo" -e FALTAN="$FALTAN" "$AL2023" bash -ec '
+    pedir=""; for so in $FALTAN; do pedir="$pedir ${so}()(64bit)"; done
+    dnf install -y -q --setopt=install_weak_deps=False glibc-common $pedir >/dev/null
+    for so in $FALTAN; do
+      ruta="$(ldconfig -p | awk -v s="$so" "\$1 == s {print \$NF; exit}")"
+      [ -n "$ruta" ] || { echo "no se encontró $so en Amazon Linux 2023"; exit 1; }
+      cp -Ln "$ruta" /lo/libs/
+      # y lo que esa biblioteca necesita (lo que ya trae Lambda se descarta en la siguiente vuelta)
+      ldd "$ruta" | awk "/=> \// {print \$3}" | while read -r dep; do cp -Ln "$dep" /lo/libs/ 2>/dev/null || true; done
+    done'
+done
+[ -z "$(faltantes)" ] || { echo "siguen faltando bibliotecas" >&2; exit 1; }
+# Fuera las que Lambda ya trae (glibc y compañía): usar las del sistema.
+rm -f lo/libs/libc.so.* lo/libs/libm.so.* lo/libs/libpthread.so.* lo/libs/libdl.so.* lo/libs/librt.so.* \
+      lo/libs/ld-linux-aarch64.so.* lo/libs/libresolv.so.*
+echo "    Bibliotecas agregadas: $(ls lo/libs | wc -l) ($(du -sh lo/libs | cut -f1))"
 
 # Prueba en la imagen de Lambda: convertir un Word y un PowerPoint de
 # prueba, hechos aquí mismo con LibreOffice desde texto plano y desde un
@@ -90,11 +107,9 @@ mkdir -p prueba
 printf 'Caída libre\nLa aceleración es g = 9,8 m/s².\n' > prueba/texto.txt
 cp "$AQUI/prueba.fodp" prueba/
 docker run --rm --platform linux/arm64 --entrypoint /bin/bash -v "$PWD/lo:/tmp/lo" -v "$PWD/prueba:/prueba" \
-  public.ecr.aws/lambda/python:3.12-arm64 -ec '
+  "$LAMBDA" -ec '
   export HOME=/tmp LD_LIBRARY_PATH=/tmp/lo/libs FONTCONFIG_FILE=/tmp/lo/fonts.conf SAL_USE_VCLPLUGIN=svp
   S="/tmp/lo/office/program/soffice --headless --norestore --nologo --nolockcheck -env:UserInstallation=file:///tmp/lo-perfil"
-  faltan="$(ldd /tmp/lo/office/program/soffice.bin /tmp/lo/office/program/libmergedlo.so 2>/dev/null | grep "not found" || true)"
-  [ -z "$faltan" ] || { echo "Faltan bibliotecas: $faltan"; exit 1; }
   cd /prueba
   $S --convert-to docx texto.txt >/dev/null
   $S --convert-to pptx prueba.fodp >/dev/null
