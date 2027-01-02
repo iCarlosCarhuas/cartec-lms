@@ -57,6 +57,8 @@ declare v_marca text;
 begin
   select marca into v_marca from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_pdf'));
   assert v_marca like '%alumno-a@prueba.pe%', 'la marca de agua lleva el correo de quien abre: ' || coalesce(v_marca, 'null');
+  assert v_marca not like '%(%' and v_marca not like '%,t%' and v_marca not like '%,f%',
+    'el correo va solo, sin "(correo,t)": ' || v_marca;
   assert (select count(*) from public.accesos_material) = 0, 'el alumno no lee el registro de accesos';
 end $$;
 select pruebas.espera_error($q$select * from public.abrir_material((select valor::uuid from pruebas.memo where clave='material_video'))$q$, 'NO_EXISTE');
