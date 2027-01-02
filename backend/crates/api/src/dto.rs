@@ -338,6 +338,10 @@ pub struct CursoOut {
     pub descripcion: String,
     pub categoria: Option<String>,
     pub estado: &'static str,
+    /// Nombre de quien creó el curso.
+    pub autor: Option<String>,
+    /// Docentes a cargo (del curso o de sus grupos), sin repetir.
+    pub docentes: Vec<String>,
 }
 
 impl From<&ResumenCurso> for CursoOut {
@@ -348,6 +352,8 @@ impl From<&ResumenCurso> for CursoOut {
             descripcion: c.descripcion.clone(),
             categoria: c.categoria.clone(),
             estado: c.estado.como_texto(),
+            autor: c.equipo.autor.clone(),
+            docentes: c.equipo.docentes.clone(),
         }
     }
 }
@@ -672,6 +678,8 @@ pub struct CursoGestionadoOut {
     pub lecciones: u32,
     pub evaluaciones: u32,
     pub inscritos: u32,
+    pub autor: Option<String>,
+    pub docentes: Vec<String>,
 }
 
 impl From<CursoGestionado> for CursoGestionadoOut {
@@ -686,6 +694,8 @@ impl From<CursoGestionado> for CursoGestionadoOut {
             lecciones: c.lecciones,
             evaluaciones: c.evaluaciones,
             inscritos: c.inscritos,
+            autor: c.equipo.autor,
+            docentes: c.equipo.docentes,
         }
     }
 }

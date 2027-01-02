@@ -26,7 +26,8 @@ class RepoFalso implements RepositorioLms {
   final llamadas = <String>[];
 
   static Map<String, dynamic> _curso(String id, String titulo, String categoria) =>
-      {'id': id, 'titulo': titulo, 'descripcion': 'Descripción de $titulo', 'estado': 'publicado', 'categoria': categoria};
+      {'id': id, 'titulo': titulo, 'descripcion': 'Descripción de $titulo', 'estado': 'publicado', 'categoria': categoria,
+       'autor': 'Carlos Carhuas', 'docentes': ['Carlos Carhuas', 'Rosa Docente']};
 
   @override
   Future<MiContexto> miContexto() async {
@@ -173,7 +174,7 @@ class RepoFalso implements RepositorioLms {
   /// Cursos del docente, con papelera y deshacer en memoria (como la base).
   final List<Map<String, dynamic>> cursosDocente = [
     {'id': 'c1', 'titulo': 'Cinemática', 'descripcion': '', 'estado': 'publicado', 'categoria': 'Física',
-     'modulos': 2, 'lecciones': 6, 'evaluaciones': 1, 'inscritos': 12},
+     'modulos': 2, 'lecciones': 6, 'evaluaciones': 1, 'inscritos': 12, 'autor': 'Carlos Carhuas', 'docentes': []},
     {'id': 'c9', 'titulo': 'Óptica', 'descripcion': '', 'estado': 'borrador', 'categoria': null,
      'modulos': 0, 'lecciones': 0, 'evaluaciones': 0, 'inscritos': 0},
   ];

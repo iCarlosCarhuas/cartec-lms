@@ -98,6 +98,8 @@ impl RepositorioGestion for ClienteAmplify {
 
     async fn cursos_gestionados(&self, ctx: &Contexto, tenant: TenantId) -> Resultado<Vec<CursoGestionado>> {
         let filas: Vec<FilaGestionado> = self.rpc(ctx, "cursos_que_gestiono", json!({ "p_tenant": tenant.0 })).await?;
+        let ids: Vec<Uuid> = filas.iter().map(|f| f.curso_id).collect();
+        let equipo = self.equipo_por_curso(ctx, &ids).await;
         filas
             .into_iter()
             .map(|f| {
@@ -111,6 +113,7 @@ impl RepositorioGestion for ClienteAmplify {
                     lecciones: f.lecciones,
                     evaluaciones: f.evaluaciones,
                     inscritos: f.inscritos,
+                    equipo: equipo.get(&f.curso_id).cloned().unwrap_or_default(),
                 })
             })
             .collect()

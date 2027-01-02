@@ -70,6 +70,14 @@ pub struct ResumenCurso {
     pub descripcion: String,
     pub categoria: Option<String>,
     pub estado: EstadoCurso,
+    pub equipo: EquipoCurso,
+}
+
+/// Quién dicta el curso: solo nombres (el catálogo es público).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EquipoCurso {
+    pub autor: Option<String>,
+    pub docentes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -179,6 +187,7 @@ mod tests {
                 descripcion: String::new(),
                 categoria: None,
                 estado: EstadoCurso::Borrador,
+                equipo: EquipoCurso::default(),
             },
             modulos: lecciones_por_modulo
                 .iter()

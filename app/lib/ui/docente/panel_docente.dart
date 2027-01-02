@@ -193,6 +193,11 @@ class _TarjetaGestion extends StatelessWidget {
           ]),
           const SizedBox(height: Espacio.l),
           Text(c.titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+          if (c.dictadoPor != null) ...[
+            const SizedBox(height: Espacio.xs),
+            Text('Dictado por ${c.dictadoPor}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ColoresCartec.azulMarino, fontSize: 13)),
+          ],
           if (c.descripcion.isNotEmpty) ...[
             const SizedBox(height: Espacio.xs),
             Text(c.descripcion, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ColoresCartec.gris)),

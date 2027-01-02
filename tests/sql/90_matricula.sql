@@ -87,6 +87,36 @@ reset role; set request.jwt.claims = '{"sub":"docente-otra"}'; set role authenti
 select pruebas.espera_error($q$select public.estructura_matricula((select id from public.tenants where slug = 'cartec'))$q$, 'NO_AUTORIZADO');
 select pruebas.espera_error($q$select public.guardar_grupo((select valor::uuid from pruebas.memo where clave = 'periodo'), null, 'Intruso')$q$, 'NO_AUTORIZADO');
 
+-- Quién dicta cada curso: nombres y nada más, también sin sesión.
+reset role; set request.jwt.claims = '{}'; set role anon;
+do $$
+declare v_cin uuid := (select id from public.cursos where titulo like 'Cinemática%');
+        v_e jsonb;
+begin
+  v_e := public.equipo_de_cursos(array[v_cin]);
+  assert jsonb_array_length(v_e) = 1, 'el curso publicado sale';
+  assert coalesce(v_e -> 0 ->> 'autor', '') <> '', 'con su autor';
+  assert jsonb_array_length(v_e -> 0 -> 'docentes') >= 1, 'y su docente a cargo';
+  assert v_e::text !~ '@', 'sin correos';
+  assert not (v_e -> 0 ? 'usuario_id'), 'sin ids de usuario';
+end $$;
+reset role; set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+do $$
+declare v_t uuid := (select id from public.tenants where slug = 'cartec');
+        v_b uuid;
+begin
+  insert into public.cursos (tenant_id, titulo, descripcion)
+    values (v_t, 'Borrador de prueba equipo', 'Solo para la prueba de equipo de cursos.') returning id into v_b;
+  perform set_config('prueba.borrador', v_b::text, false);
+  assert jsonb_array_length(public.equipo_de_cursos(array[v_b])) = 1, 'el admin ve el borrador';
+end $$;
+reset role; set request.jwt.claims = '{}'; set role anon;
+do $$ begin
+  assert jsonb_array_length(public.equipo_de_cursos(array[current_setting('prueba.borrador')::uuid])) = 0, 'un borrador no sale sin sesión';
+end $$;
+reset role; set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
+delete from public.cursos where id = current_setting('prueba.borrador')::uuid;
+
 -- Se deja como estaba para las pruebas que siguen.
 reset role; set request.jwt.claims = '{"sub":"admin-cartec"}'; set role authenticated;
 select public.usar_matricula_por_grupos((select id from public.tenants where slug = 'cartec'), false);

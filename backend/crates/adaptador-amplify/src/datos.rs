@@ -84,6 +84,7 @@ impl FilaCurso {
             descripcion: self.descripcion,
             categoria: self.categoria.map(|c| c.nombre),
             estado: self.estado.parse()?,
+            equipo: Default::default(),
         })
     }
 }
@@ -256,7 +257,9 @@ impl RepositorioCatalogo for ClienteAmplify {
             q.push(("busqueda", format!("wfts(spanish).{}", b.as_str())));
         }
         let filas: Vec<FilaCurso> = self.leer(ctx, "cursos", &q).await?;
-        filas.into_iter().map(FilaCurso::a_dominio).collect()
+        let mut cursos = filas.into_iter().map(FilaCurso::a_dominio).collect::<Resultado<Vec<_>>>()?;
+        self.con_equipo(ctx, &mut cursos).await;
+        Ok(cursos)
     }
 
     async fn estructura(&self, ctx: &Contexto, curso: CursoId) -> Resultado<EstructuraCurso> {
@@ -297,7 +300,10 @@ impl RepositorioCatalogo for ClienteAmplify {
                 })
             })
             .collect::<Resultado<_>>()?;
-        Ok(EstructuraCurso { curso: f.curso.a_dominio()?, modulos })
+        let mut curso = [f.curso.a_dominio()?];
+        self.con_equipo(ctx, &mut curso).await;
+        let [curso] = curso;
+        Ok(EstructuraCurso { curso, modulos })
     }
 
     async fn vista_personal(&self, ctx: &Contexto, curso: CursoId) -> Resultado<VistaPersonal> {
@@ -542,3 +548,44 @@ impl RepositorioEvaluaciones for ClienteAmplify {
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Deserialize)]
+struct FilaEquipo {
+    curso_id: Uuid,
+    autor: Option<String>,
+    #[serde(default)]
+    docentes: Vec<String>,
+}
+
+impl ClienteAmplify {
+    /// Autor y docentes a cargo (solo nombres) de varios cursos. Si la
+    /// lectura falla, los cursos se muestran igual, sin esos nombres.
+    pub(crate) async fn equipo_por_curso(
+        &self,
+        ctx: &Contexto,
+        ids: &[Uuid],
+    ) -> std::collections::HashMap<Uuid, dominio::catalogo::EquipoCurso> {
+        if ids.is_empty() {
+            return Default::default();
+        }
+        match self.rpc::<Vec<FilaEquipo>>(ctx, "equipo_de_cursos", json!({ "p_cursos": ids })).await {
+            Ok(filas) => {
+                filas.into_iter().map(|f| (f.curso_id, dominio::catalogo::EquipoCurso { autor: f.autor, docentes: f.docentes })).collect()
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "no se pudo leer quién dicta los cursos");
+                Default::default()
+            }
+        }
+    }
+
+    async fn con_equipo(&self, ctx: &Contexto, cursos: &mut [ResumenCurso]) {
+        let ids: Vec<Uuid> = cursos.iter().map(|c| c.id.0).collect();
+        let mut equipo = self.equipo_por_curso(ctx, &ids).await;
+        for c in cursos {
+            if let Some(e) = equipo.remove(&c.id.0) {
+                c.equipo = e;
+            }
+        }
+    }
+}

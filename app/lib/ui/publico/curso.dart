@@ -140,6 +140,9 @@ class _PantallaCursoState extends State<PantallaCurso> {
             ),
           const SizedBox(height: Espacio.l),
           Wrap(spacing: Espacio.xl, runSpacing: Espacio.s, children: [
+            if (d.curso.autor != null) _Dato(Icons.person_outline, 'Autor: ${d.curso.autor}'),
+            if (d.curso.docentes.where((x) => x != d.curso.autor).isNotEmpty)
+              _Dato(Icons.co_present_outlined, 'A cargo: ${d.curso.docentes.where((x) => x != d.curso.autor).join(', ')}'),
             _Dato(Icons.view_module_outlined, '${d.modulos.length} módulos'),
             _Dato(Icons.play_lesson_outlined, '${d.totalLecciones} lecciones'),
             if (d.duracionTotalMin > 0) _Dato(Icons.schedule, duracion(d.duracionTotalMin)),
@@ -279,6 +282,6 @@ class _Dato extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icono, size: 18, color: ColoresCartec.doradoClaro),
         const SizedBox(width: Espacio.xs),
-        Text(texto, style: const TextStyle(color: ColoresCartec.crema, fontWeight: FontWeight.w600)),
+        Flexible(child: Text(texto, style: const TextStyle(color: ColoresCartec.crema, fontWeight: FontWeight.w600))),
       ]);
 }

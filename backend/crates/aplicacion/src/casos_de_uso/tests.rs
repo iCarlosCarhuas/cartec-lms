@@ -140,6 +140,7 @@ impl RepositorioCatalogo for Falso {
                 descripcion: String::new(),
                 categoria: None,
                 estado: EstadoCurso::Borrador,
+                equipo: Default::default(),
             },
             modulos: vec![Modulo {
                 id: ModuloId(Uuid::new_v4()),

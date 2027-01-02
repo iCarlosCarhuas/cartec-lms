@@ -18,12 +18,29 @@ class Institucion {
 class Curso {
   final String id, titulo, descripcion, estado;
   final String? categoria;
+  /// Quién creó el curso y quiénes lo dictan (solo nombres).
+  final String? autor;
+  final List<String> docentes;
   Curso.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         titulo = j['titulo'] as String,
         descripcion = j['descripcion'] as String,
         estado = j['estado'] as String,
-        categoria = j['categoria'] as String?;
+        categoria = j['categoria'] as String?,
+        autor = j['autor'] as String?,
+        docentes = ((j['docentes'] as List?) ?? const []).cast<String>();
+
+  /// "Rosa Quispe" o "Rosa Quispe, con Luis Díaz".
+  String? get dictadoPor => textoEquipo(autor, docentes);
+}
+
+/// Una línea con el autor y los docentes a cargo, sin repetir.
+String? textoEquipo(String? autor, List<String> docentes) {
+  final otros = docentes.where((d) => d != autor).toList();
+  if (autor == null && otros.isEmpty) return null;
+  if (autor == null) return otros.join(', ');
+  if (otros.isEmpty) return autor;
+  return '$autor, con ${otros.join(', ')}';
 }
 
 class Catalogo {
@@ -242,7 +259,12 @@ class CursoGestionado {
         modulos = j['modulos'] as int,
         lecciones = j['lecciones'] as int,
         evaluaciones = j['evaluaciones'] as int,
-        inscritos = j['inscritos'] as int;
+        inscritos = j['inscritos'] as int,
+        autor = j['autor'] as String?,
+        docentes = ((j['docentes'] as List?) ?? const []).cast<String>();
+  final String? autor;
+  final List<String> docentes;
+  String? get dictadoPor => textoEquipo(autor, docentes);
   bool get publicado => estado == 'publicado';
 }
 

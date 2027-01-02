@@ -17,7 +17,8 @@ class TarjetaCurso extends StatelessWidget {
     final (icono, color) = iconoArea(curso.categoria);
     return Semantics(
       button: true,
-      label: 'Curso ${curso.titulo}${curso.categoria == null ? '' : ', de ${curso.categoria}'}',
+      label: 'Curso ${curso.titulo}${curso.categoria == null ? '' : ', de ${curso.categoria}'}'
+          '${curso.dictadoPor == null ? '' : ', dictado por ${curso.dictadoPor}'}',
       child: Card(
         child: InkWell(
           onTap: () => context.go('/cursos/${curso.id}'),
@@ -53,6 +54,19 @@ class TarjetaCurso extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(curso.titulo,
                     maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                if (curso.dictadoPor != null) ...[
+                  const SizedBox(height: Espacio.xs),
+                  Row(children: [
+                    const Icon(Icons.person_outline, size: 16, color: ColoresCartec.doradoTexto),
+                    const SizedBox(width: Espacio.xs),
+                    Expanded(
+                      child: Text(curso.dictadoPor!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600, color: ColoresCartec.azulMarino, fontSize: 13)),
+                    ),
+                  ]),
+                ],
                 const SizedBox(height: Espacio.s),
                 Text(
                   curso.descripcion.isEmpty ? 'Curso de Academia CARTEC.' : curso.descripcion,

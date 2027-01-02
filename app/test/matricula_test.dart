@@ -159,6 +159,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  test('quién dicta: autor y docentes a cargo sin repetir', () {
+    expect(textoEquipo('Carlos', ['Carlos', 'Rosa']), 'Carlos, con Rosa');
+    expect(textoEquipo('Carlos', []), 'Carlos');
+    expect(textoEquipo(null, ['Rosa']), 'Rosa');
+    expect(textoEquipo(null, []), isNull);
+  });
+
+  testWidgets('el catálogo muestra quién dicta cada curso', (t) async {
+    final (d, _) = await _dep(admin: false);
+    await _ir(t, d, '/cursos');
+    expect(find.text('Carlos Carhuas, con Rosa Docente'), findsWidgets);
+  });
+
   test('isoFecha y horario legible', () {
     expect(isoFecha(DateTime(2027, 3, 8)), '2027-03-08');
     final h = Horario.fromJson({'id': 'h', 'dia': 3, 'inicio': '15:00', 'fin': '16:30', 'lugar': null});

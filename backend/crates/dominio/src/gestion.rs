@@ -130,6 +130,7 @@ pub struct CursoGestionado {
     pub lecciones: u32,
     pub evaluaciones: u32,
     pub inscritos: u32,
+    pub equipo: crate::catalogo::EquipoCurso,
 }
 
 #[derive(Debug, Clone, PartialEq)]
