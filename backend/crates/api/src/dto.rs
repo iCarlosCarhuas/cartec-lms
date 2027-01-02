@@ -698,6 +698,8 @@ pub struct NuevoMaterialIn {
     pub tipo_mime: String,
     pub tamano_bytes: u64,
     #[serde(default)]
+    pub modulo_id: Option<Uuid>,
+    #[serde(default)]
     pub leccion_id: Option<Uuid>,
 }
 
@@ -764,6 +766,7 @@ impl PlanOut {
 #[derive(Serialize)]
 pub struct MaterialOut {
     pub id: Uuid,
+    pub modulo_id: Option<Uuid>,
     pub leccion_id: Option<Uuid>,
     pub titulo: String,
     pub nombre_archivo: String,
@@ -778,6 +781,7 @@ impl From<Material> for MaterialOut {
     fn from(m: Material) -> Self {
         Self {
             id: m.id.0,
+            modulo_id: m.modulo.map(|x| x.0),
             leccion_id: m.leccion.map(|l| l.0),
             titulo: m.titulo,
             nombre_archivo: m.nombre_archivo,

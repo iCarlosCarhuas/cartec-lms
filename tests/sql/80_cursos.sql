@@ -62,5 +62,19 @@ do $$ begin assert exists (select 1 from public.v_mi_avance where curso_titulo l
 reset role; set request.jwt.claims = '{"sub":"docente-otra"}'; set role authenticated;
 select pruebas.espera_error($q$select public.editar_curso((select id from public.cursos where titulo like 'Cinemática%'), 'Mío', '')$q$, 'NO_AUTORIZADO');
 select pruebas.espera_error($q$select * from public.cursos_historial$q$, 'permission denied');
+-- Material en un módulo: si se borra el módulo, pasa a "todo el curso".
+reset role; set request.jwt.claims = '{"sub":"ejemplo-docente-cartec"}'; set role authenticated;
+do $$
+declare v_curso uuid := (select id from public.cursos where titulo like 'Cinemática%');
+        v_mod uuid; r record;
+begin
+  v_mod := public.crear_modulo(v_curso, 'Módulo para materiales');
+  select * into r from public.registrar_material_en(v_curso, v_mod, null, 'Separata del módulo', 's.pdf', 'application/pdf', 10);
+  assert (select modulo_id from public.materiales where id = r.material_id) = v_mod, 'queda en el módulo';
+  delete from public.modulos where id = v_mod;
+  assert (select modulo_id from public.materiales where id = r.material_id) is null, 'pasa a todo el curso';
+  delete from public.materiales where id = r.material_id;
+end $$;
+select pruebas.espera_error($q$select * from public.registrar_material_en((select id from public.cursos where titulo like 'Cinemática%'), (select id from public.modulos limit 1), (select id from public.lecciones limit 1), 'X', 'x.pdf', 'application/pdf', 10)$q$, 'RESPUESTA_INVALIDA');
 reset role;
 \echo 'OK: cursos (editar, papelera, deshacer)'

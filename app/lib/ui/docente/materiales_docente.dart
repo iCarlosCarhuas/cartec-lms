@@ -86,9 +86,6 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
         ),
       );
 
-  String? _leccion(String? id) =>
-      widget.modulos.expand((m) => m.lecciones).where((l) => l.id == id).map((l) => l.titulo).firstOrNull;
-
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         EncabezadoSeccion(
@@ -128,7 +125,7 @@ class _SeccionMaterialesDocenteState extends State<SeccionMaterialesDocente> {
                   subtitle: Text([
                     m.nombreArchivo,
                     formatoTamano(m.tamanoBytes),
-                    _leccion(m.leccionId) ?? 'Todo el curso',
+                    ubicacionMaterial(m, widget.modulos),
                   ].join(' · ')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (!m.listo)
@@ -160,7 +157,8 @@ class DialogoSubida extends StatefulWidget {
 class _DialogoSubidaState extends State<DialogoSubida> {
   final _titulo = TextEditingController();
   ArchivoElegido? _archivo;
-  String? _leccionId;
+  /// null = todo el curso; 'm:<id>' = un módulo; 'l:<id>' = una lección.
+  String? _donde;
   String? _error;
   SubidaMaterial? _subida;
   int _enviados = 0;
@@ -209,7 +207,8 @@ class _DialogoSubidaState extends State<DialogoSubida> {
         cursoId: widget.cursoId,
         archivo: a,
         titulo: _titulo.text,
-        leccionId: _leccionId,
+        moduloId: _donde != null && _donde!.startsWith('m:') ? _donde!.substring(2) : null,
+        leccionId: _donde != null && _donde!.startsWith('l:') ? _donde!.substring(2) : null,
         alProgreso: (n, _) {
           if (mounted) setState(() => _enviados = n);
         },
@@ -234,7 +233,6 @@ class _DialogoSubidaState extends State<DialogoSubida> {
   Widget build(BuildContext context) {
     final a = _archivo;
     final fraccion = a == null || a.tamano == 0 ? 0.0 : (_enviados / a.tamano).clamp(0.0, 1.0);
-    final lecciones = [for (final m in widget.modulos) for (final l in m.lecciones) (m, l)];
     return AlertDialog(
       title: const Text('Subir material'),
       content: SizedBox(
@@ -255,15 +253,27 @@ class _DialogoSubidaState extends State<DialogoSubida> {
           ),
           const SizedBox(height: Espacio.m),
           DropdownButtonFormField<String?>(
-            initialValue: _leccionId,
+            initialValue: _donde,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Dónde aparece'),
             items: [
               const DropdownMenuItem(value: null, child: Text('Todo el curso')),
-              for (final (m, l) in lecciones)
-                DropdownMenuItem(value: l.id, child: Text('${m.titulo} › ${l.titulo}', overflow: TextOverflow.ellipsis)),
+              for (final (i, m) in widget.modulos.indexed) ...[
+                DropdownMenuItem(
+                    value: 'm:${m.id}',
+                    child: Text('Módulo ${i + 1}: ${m.titulo}', overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600))),
+                for (final l in m.lecciones)
+                  DropdownMenuItem(
+                    value: 'l:${l.id}',
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: Espacio.l),
+                      child: Text('Lección: ${l.titulo}', overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+              ],
             ],
-            onChanged: _subiendo ? null : (v) => setState(() => _leccionId = v),
+            onChanged: _subiendo ? null : (v) => setState(() => _donde = v),
           ),
           if (_subiendo) ...[
             const SizedBox(height: Espacio.l),

@@ -52,7 +52,6 @@ class SeccionMaterialesAlumno extends StatelessWidget {
         vacio: const SizedBox.shrink(), // sin materiales: la sección no aparece
         esqueleto: const SizedBox.shrink(),
         construir: (context, lista, _) {
-          final leccion = {for (final m in modulos) for (final l in m.lecciones) l.id: l.titulo};
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: Espacio.xl),
             const EncabezadoSeccion(titulo: 'Materiales del curso'),
@@ -63,7 +62,7 @@ class SeccionMaterialesAlumno extends StatelessWidget {
                   ListTile(
                     leading: Icon(iconoMaterial(m.categoria), color: ColoresCartec.doradoTexto),
                     title: Text(m.titulo),
-                    subtitle: Text('${leccion[m.leccionId] ?? 'General'} · ${formatoTamano(m.tamanoBytes)}'),
+                    subtitle: Text('${ubicacionMaterial(m, modulos, general: 'General')} · ${formatoTamano(m.tamanoBytes)}'),
                     trailing: Icon(m.esVideo ? Icons.play_arrow : (m.seVeEnElAula ? Icons.visibility_outlined : Icons.download)),
                     onTap: () => _abrir(context, m),
                   ),

@@ -27,6 +27,7 @@ class SubidaMaterial {
     required String cursoId,
     required ArchivoElegido archivo,
     required String titulo,
+    String? moduloId,
     String? leccionId,
     required void Function(int enviados, int total) alProgreso,
   }) async {
@@ -35,7 +36,7 @@ class SubidaMaterial {
     final tipo = tiposPermitidos[extensionDe(archivo.nombre)]!;
 
     final plan = await repo.prepararSubida(cursoId,
-        titulo: titulo, nombreArchivo: archivo.nombre, tipoMime: tipo.mime, tamanoBytes: archivo.tamano, leccionId: leccionId);
+        titulo: titulo, nombreArchivo: archivo.nombre, tipoMime: tipo.mime, tamanoBytes: archivo.tamano, moduloId: moduloId, leccionId: leccionId);
     final uploadId = plan is PlanEnPartes ? plan.uploadId : null;
     try {
       switch (plan) {

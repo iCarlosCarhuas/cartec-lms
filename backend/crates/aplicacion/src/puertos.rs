@@ -11,7 +11,7 @@ use dominio::gestion::{CursoGestionado, MiContexto, Miembro, NotaAlumno, NuevaEv
 use dominio::identidad::{Contrasena, Credenciales, Email, NombrePersona, Registro, Sesion, TokenAcceso, TokenRestablecer, TokenSesion};
 use dominio::ids::{AutorizadoId, CursoId, EvaluacionId, InscripcionId, LeccionId, MaterialId, ModuloId, PlanId, TenantId};
 use dominio::institucion::{Institucion, Slug};
-use dominio::materiales::{ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, ParteSubida};
+use dominio::materiales::{ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, ParteSubida, UbicacionMaterial};
 use dominio::reportes::{EstadisticasPublicas, FilaReporte};
 use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
@@ -185,7 +185,7 @@ pub trait RepositorioMateriales: Send + Sync {
         &self,
         ctx: &Contexto,
         curso: CursoId,
-        leccion: Option<LeccionId>,
+        ubicacion: UbicacionMaterial,
         nuevo: &NuevoMaterial,
     ) -> Resultado<MaterialRegistrado>;
     async fn de_curso(&self, ctx: &Contexto, curso: CursoId) -> Resultado<Vec<Material>>;

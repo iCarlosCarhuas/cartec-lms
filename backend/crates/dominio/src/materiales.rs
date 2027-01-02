@@ -8,7 +8,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use crate::ids::{CursoId, LeccionId, MaterialId};
+use crate::ids::{CursoId, LeccionId, MaterialId, ModuloId};
 use crate::{ErrorDominio, ReglaIncumplida, Resultado};
 
 pub const MIB: u64 = 1024 * 1024;
@@ -251,10 +251,43 @@ pub struct MaterialRegistrado {
     pub clave: ClaveObjeto,
 }
 
+/// Dónde aparece un material: en todo el curso, en un módulo o en una lección.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UbicacionMaterial {
+    Curso,
+    Modulo(ModuloId),
+    Leccion(LeccionId),
+}
+
+impl UbicacionMaterial {
+    /// Del formulario: a lo más uno de los dos.
+    pub fn desde(modulo: Option<ModuloId>, leccion: Option<LeccionId>) -> Resultado<Self> {
+        match (modulo, leccion) {
+            (None, None) => Ok(Self::Curso),
+            (Some(m), None) => Ok(Self::Modulo(m)),
+            (None, Some(l)) => Ok(Self::Leccion(l)),
+            (Some(_), Some(_)) => Err(ErrorDominio::validacion("elige un módulo o una lección, no ambos")),
+        }
+    }
+    pub fn modulo(self) -> Option<ModuloId> {
+        match self {
+            Self::Modulo(m) => Some(m),
+            _ => None,
+        }
+    }
+    pub fn leccion(self) -> Option<LeccionId> {
+        match self {
+            Self::Leccion(l) => Some(l),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Material {
     pub id: MaterialId,
     pub curso: CursoId,
+    pub modulo: Option<ModuloId>,
     pub leccion: Option<LeccionId>,
     pub titulo: String,
     pub nombre_archivo: String,

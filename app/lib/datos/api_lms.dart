@@ -81,7 +81,7 @@ abstract class RepositorioLms {
   Future<void> borrarEjercicio(String id);
   Future<RevisionEjercicio> revisarEjercicio(String id, String letra);
   Future<PlanSubida> prepararSubida(String cursoId,
-      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? leccionId});
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId});
   Future<Map<int, String>> urlsPartes(String materialId, String uploadId, List<int> numeros);
   Future<String> completarSubida(String materialId, {String? uploadId, Map<int, String> etags = const {}});
   Future<void> cancelarSubida(String materialId, {String? uploadId});
@@ -406,12 +406,14 @@ class ApiLms implements RepositorioLms {
           required String nombreArchivo,
           required String tipoMime,
           required int tamanoBytes,
+          String? moduloId,
           String? leccionId}) async =>
       PlanSubida.fromJson(await _pedir('POST', '/v1/cursos/$cursoId/materiales', cuerpo: {
         'titulo': titulo.trim(),
         'nombre_archivo': nombreArchivo,
         'tipo_mime': tipoMime,
         'tamano_bytes': tamanoBytes,
+        'modulo_id': moduloId,
         'leccion_id': leccionId,
       }) as Map<String, dynamic>);
 

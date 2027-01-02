@@ -9,13 +9,13 @@ use uuid::Uuid;
 
 use aplicacion::puertos::RepositorioMateriales;
 use aplicacion::Contexto;
-use dominio::ids::{CursoId, LeccionId, MaterialId};
-use dominio::materiales::{tipo_permitido, ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial};
+use dominio::ids::{CursoId, LeccionId, MaterialId, ModuloId};
+use dominio::materiales::{tipo_permitido, ClaveObjeto, EstadoMaterial, Material, MaterialRegistrado, NuevoMaterial, UbicacionMaterial};
 use dominio::{ErrorDominio, Resultado};
 
 use crate::cliente::ClienteAmplify;
 
-const COLUMNAS: &str = "id,curso_id,leccion_id,titulo,nombre_archivo,tipo_mime,tamano_bytes,estado,clave_s3";
+const COLUMNAS: &str = "id,curso_id,modulo_id,leccion_id,titulo,nombre_archivo,tipo_mime,tamano_bytes,estado,clave_s3";
 
 #[derive(Deserialize)]
 struct FilaRegistro {
@@ -27,6 +27,8 @@ struct FilaRegistro {
 struct FilaMaterial {
     id: Uuid,
     curso_id: Uuid,
+    #[serde(default)]
+    modulo_id: Option<Uuid>,
     leccion_id: Option<Uuid>,
     titulo: String,
     nombre_archivo: String,
@@ -43,6 +45,7 @@ impl FilaMaterial {
         Ok(Material {
             id: MaterialId(self.id),
             curso: CursoId(self.curso_id),
+            modulo: self.modulo_id.map(ModuloId),
             leccion: self.leccion_id.map(LeccionId),
             titulo: self.titulo,
             nombre_archivo: self.nombre_archivo,
@@ -66,16 +69,17 @@ impl RepositorioMateriales for ClienteAmplify {
         &self,
         ctx: &Contexto,
         curso: CursoId,
-        leccion: Option<LeccionId>,
+        ubicacion: UbicacionMaterial,
         n: &NuevoMaterial,
     ) -> Resultado<MaterialRegistrado> {
         let filas: Vec<FilaRegistro> = self
             .rpc(
                 ctx,
-                "registrar_material",
+                "registrar_material_en",
                 json!({
                     "p_curso": curso.0,
-                    "p_leccion": leccion.map(|l| l.0),
+                    "p_modulo": ubicacion.modulo().map(|m| m.0),
+                    "p_leccion": ubicacion.leccion().map(|l| l.0),
                     "p_titulo": n.titulo,
                     "p_nombre_archivo": n.nombre_archivo,
                     "p_tipo_mime": n.tipo_mime,
@@ -192,7 +196,7 @@ mod tests {
     async fn registrar_usa_la_clave_que_decide_la_base() {
         let s = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/rest/rpc/registrar_material"))
+            .and(path("/rest/rpc/registrar_material_en"))
             .and(header("authorization", "Bearer jwt-docente"))
             .and(body_partial_json(json!({ "p_tipo_mime": "application/pdf", "p_tamano_bytes": 2048 })))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!([
@@ -201,7 +205,11 @@ mod tests {
             .mount(&s)
             .await;
         let n = NuevoMaterial::parse("Guía", "guia.pdf", "application/pdf", 2048).unwrap();
-        let r = cliente(&s).await.registrar(&ctx(), CursoId(uuid::Uuid::nil()), None, &n).await.unwrap();
+        let r = cliente(&s)
+            .await
+            .registrar(&ctx(), CursoId(uuid::Uuid::nil()), dominio::materiales::UbicacionMaterial::Curso, &n)
+            .await
+            .unwrap();
         assert!(r.clave.as_str().ends_with(".pdf"));
     }
 
@@ -209,14 +217,14 @@ mod tests {
     async fn una_clave_rara_de_la_base_no_se_acepta() {
         let s = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/rest/rpc/registrar_material"))
+            .and(path("/rest/rpc/registrar_material_en"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!([
                 {"material_id": U, "clave_s3": "../../otra-academia/secreto.pdf", "categoria": "documento"}
             ])))
             .mount(&s)
             .await;
         let n = NuevoMaterial::parse("Guía", "guia.pdf", "application/pdf", 2048).unwrap();
-        let r = cliente(&s).await.registrar(&ctx(), CursoId(uuid::Uuid::nil()), None, &n).await;
+        let r = cliente(&s).await.registrar(&ctx(), CursoId(uuid::Uuid::nil()), dominio::materiales::UbicacionMaterial::Curso, &n).await;
         assert!(matches!(r, Err(ErrorDominio::NoDisponible(_))));
     }
 
@@ -224,12 +232,12 @@ mod tests {
     async fn cuota_excedida_llega_como_regla() {
         let s = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/rest/rpc/registrar_material"))
+            .and(path("/rest/rpc/registrar_material_en"))
             .respond_with(ResponseTemplate::new(400).set_body_json(json!({"code": "P0001", "message": "CUOTA_EXCEDIDA"})))
             .mount(&s)
             .await;
         let n = NuevoMaterial::parse("Guía", "guia.pdf", "application/pdf", 2048).unwrap();
-        let r = cliente(&s).await.registrar(&ctx(), CursoId(uuid::Uuid::nil()), None, &n).await;
+        let r = cliente(&s).await.registrar(&ctx(), CursoId(uuid::Uuid::nil()), dominio::materiales::UbicacionMaterial::Curso, &n).await;
         assert_eq!(r, Err(ErrorDominio::Regla(ReglaIncumplida::CuotaExcedida)));
     }
 

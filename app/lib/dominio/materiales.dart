@@ -1,3 +1,4 @@
+import 'modelos.dart' show Modulo;
 // Materiales del curso (documentos, imágenes y videos). Se llama
 // MaterialCurso para no chocar con el widget Material de Flutter.
 
@@ -41,10 +42,11 @@ String formatoTamano(int bytes) {
 
 class MaterialCurso {
   final String id, titulo, nombreArchivo, tipoMime, categoria, estado;
-  final String? leccionId;
+  final String? moduloId, leccionId;
   final int tamanoBytes;
   MaterialCurso.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
+        moduloId = j['modulo_id'] as String?,
         leccionId = j['leccion_id'] as String?,
         titulo = j['titulo'] as String,
         nombreArchivo = j['nombre_archivo'] as String,
@@ -152,4 +154,16 @@ class AperturasAlumno {
         aperturas = (j['aperturas'] as num).toInt(),
         materialesDistintos = (j['materiales_distintos'] as num).toInt(),
         ultima = j['ultima'] as String;
+}
+
+/// Texto de "dónde aparece" un material: el módulo, la lección o todo el curso.
+String ubicacionMaterial(MaterialCurso m, List<Modulo> modulos,
+    {String general = 'Todo el curso'}) {
+  for (final mo in modulos) {
+    if (mo.id == m.moduloId) return 'Módulo: ${mo.titulo}';
+    for (final l in mo.lecciones) {
+      if (l.id == m.leccionId) return '${mo.titulo} › ${l.titulo}';
+    }
+  }
+  return general;
 }

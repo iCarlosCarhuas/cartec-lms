@@ -7,7 +7,7 @@
 
 use async_trait::async_trait;
 
-use dominio::ids::{CursoId, LeccionId, MaterialId};
+use dominio::ids::{CursoId, MaterialId};
 use dominio::materiales::*;
 use dominio::{ErrorDominio, ReglaIncumplida, Resultado};
 
@@ -159,7 +159,7 @@ impl Lms {
         &self,
         ctx: &Contexto,
         curso: CursoId,
-        leccion: Option<LeccionId>,
+        ubicacion: UbicacionMaterial,
         titulo: &str,
         nombre_archivo: &str,
         tipo_mime: &str,
@@ -168,7 +168,7 @@ impl Lms {
         ctx.requiere_sesion()?;
         let nuevo = NuevoMaterial::parse(titulo, nombre_archivo, tipo_mime, tamano_bytes)?;
         // 1. La base revisa permiso, tipo, tamaño y cuota, y decide la clave.
-        let reg = self.materiales.registrar(ctx, curso, leccion, &nuevo).await?;
+        let reg = self.materiales.registrar(ctx, curso, ubicacion, &nuevo).await?;
         // 2. Recién ahora se firma (si S3 falla, se borra la fila).
         let plan = match self.firmar_plan(&reg.clave, &nuevo).await {
             Ok(p) => p,

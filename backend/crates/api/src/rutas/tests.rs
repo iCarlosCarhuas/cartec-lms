@@ -273,7 +273,7 @@ impl RepositorioGestion for Caido {
 }
 #[async_trait]
 impl RepositorioMateriales for Caido {
-    async fn registrar(&self, _: &Contexto, _: CursoId, _: Option<LeccionId>, _: &NuevoMaterial) -> Resultado<MaterialRegistrado> {
+    async fn registrar(&self, _: &Contexto, _: CursoId, _: UbicacionMaterial, _: &NuevoMaterial) -> Resultado<MaterialRegistrado> {
         caido()
     }
     async fn de_curso(&self, _: &Contexto, _: CursoId) -> Resultado<Vec<Material>> {

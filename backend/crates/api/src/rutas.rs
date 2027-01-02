@@ -549,8 +549,9 @@ async fn preparar_subida(
     Path(curso): Path<String>,
     Json(b): Json<NuevoMaterialIn>,
 ) -> RespuestaApi<(StatusCode, Json<PlanOut>)> {
-    let leccion = b.leccion_id.map(dominio::ids::LeccionId);
-    let (mid, plan) = lms.preparar_subida(&ctx, id(&curso)?, leccion, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes).await?;
+    let donde =
+        dominio::materiales::UbicacionMaterial::desde(b.modulo_id.map(dominio::ids::ModuloId), b.leccion_id.map(dominio::ids::LeccionId))?;
+    let (mid, plan) = lms.preparar_subida(&ctx, id(&curso)?, donde, &b.titulo, &b.nombre_archivo, &b.tipo_mime, b.tamano_bytes).await?;
     Ok((StatusCode::CREATED, Json(PlanOut::de(mid.0, plan))))
 }
 

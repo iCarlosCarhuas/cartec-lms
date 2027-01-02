@@ -1,4 +1,6 @@
 import 'package:cartec_aula/app.dart';
+import 'package:cartec_aula/dominio/materiales.dart';
+import 'package:cartec_aula/ui/docente/materiales_docente.dart';
 import 'package:cartec_aula/dominio/modelos.dart';
 import 'package:cartec_aula/estado/sesion.dart';
 import 'package:flutter/material.dart';
@@ -90,5 +92,37 @@ void main() {
     await _menu(t, 'Cinemática', 'Archivar');
     expect(repo.llamadas, contains('estadoCurso:c1:archivado'));
     expect(find.textContaining('Archivado: los alumnos no lo ven'), findsOneWidget);
+  });
+
+  testWidgets('subir material: se puede elegir un módulo aunque no tenga lecciones', (t) async {
+    final (d, _) = await _dep();
+    final modulos = [Modulo.fromJson({'id': 'm1', 'titulo': 'das', 'lecciones': []})];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: DialogoSubida(dep: d, cursoId: 'c1', modulos: modulos))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Todo el curso'));
+    await t.pumpAndSettle();
+    expect(find.text('Módulo 1: das'), findsWidgets);
+    await t.tap(find.text('Módulo 1: das').last);
+    await t.pumpAndSettle();
+    expect(find.text('Módulo 1: das'), findsOneWidget);
+  });
+
+  test('la ubicación del material dice el módulo o la lección', () {
+    final modulos = [
+      Modulo.fromJson({
+        'id': 'm1',
+        'titulo': 'Caída libre',
+        'lecciones': [
+          {'id': 'l1', 'titulo': 'Gravedad', 'tipo': 'texto', 'duracion_min': 5, 'completada': false}
+        ]
+      })
+    ];
+    MaterialCurso m(String? mo, String? le) => MaterialCurso.fromJson({
+          'id': 'x', 'modulo_id': mo, 'leccion_id': le, 'titulo': 't', 'nombre_archivo': 'a.pdf', 'tipo_mime': 'application/pdf',
+          'categoria': 'documento', 'tamano_bytes': 1, 'estado': 'listo',
+        });
+    expect(ubicacionMaterial(m('m1', null), modulos), 'Módulo: Caída libre');
+    expect(ubicacionMaterial(m(null, 'l1'), modulos), 'Caída libre › Gravedad');
+    expect(ubicacionMaterial(m(null, null), modulos), 'Todo el curso');
   });
 }

@@ -340,8 +340,10 @@ class RepoFalso implements RepositorioLms {
 
   @override
   Future<PlanSubida> prepararSubida(String cursoId,
-      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? leccionId}) async {
+      {required String titulo, required String nombreArchivo, required String tipoMime, required int tamanoBytes, String? moduloId, String? leccionId}) async {
     llamadas.add('preparar:$tipoMime:$tamanoBytes');
+    if (moduloId != null) llamadas.add('en-modulo:$moduloId');
+    if (leccionId != null) llamadas.add('en-leccion:$leccionId');
     return plan!;
   }
 
