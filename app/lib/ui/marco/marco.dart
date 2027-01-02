@@ -15,6 +15,7 @@ class _Destino {
 /// Marco de la app: el mismo menú en todas las pantallas, adaptado al ancho.
 ///   * celular (< 900 px): barra superior + menú inferior (máx. 5 destinos)
 ///   * tableta/escritorio: riel lateral azul; extendido con etiquetas ≥ 1200 px
+/// Sin sesión no se muestra ningún menú, solo la barra con "Ingresar".
 /// Los destinos dependen del rol (alumno / docente / admin). Ocultar un
 /// botón NO es seguridad: la API y la base rechazan lo que no corresponde.
 class MarcoApp extends StatelessWidget {
@@ -27,8 +28,7 @@ class MarcoApp extends StatelessWidget {
   List<_Destino> _destinos() => [
         const _Destino('/', 'Inicio', Icons.home_outlined, Icons.home),
         const _Destino('/cursos', 'Cursos', Icons.menu_book_outlined, Icons.menu_book),
-        if (sesion.conectado)
-          const _Destino('/mi-aprendizaje', 'Mi aprendizaje', Icons.school_outlined, Icons.school),
+        const _Destino('/mi-aprendizaje', 'Mi aprendizaje', Icons.school_outlined, Icons.school),
         if (perfil.puedeEnsenar) const _Destino('/ensenar', 'Enseñar', Icons.edit_note_outlined, Icons.edit_note),
         if (perfil.esAdmin) const _Destino('/institucion', 'Institución', Icons.apartment_outlined, Icons.apartment),
         if (perfil.esAdmin) const _Destino('/cartec-dashboard', 'Dashboard', Icons.how_to_reg_outlined, Icons.how_to_reg),
@@ -53,6 +53,14 @@ class MarcoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Sin sesión no hay aula: solo la barra con el logo y "Ingresar".
+    // Nada de menú lateral ni inferior (ni en la web ni en el celular).
+    if (!sesion.conectado) {
+      return Scaffold(
+        appBar: _BarraSuperior(sesion: sesion, perfil: perfil, conLogo: true),
+        body: SafeArea(child: child),
+      );
+    }
     final destinos = _destinos();
     final indice = _indice(destinos);
     final ancho = MediaQuery.sizeOf(context).width;

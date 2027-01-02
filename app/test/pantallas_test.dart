@@ -57,10 +57,37 @@ void main() {
     expect(find.text('Institución'), findsOneWidget);
   });
 
-  testWidgets('celular: menú inferior en vez del riel lateral', (t) async {
-    await _abrir(t, await _dep(), tam: const Size(390, 844));
+  testWidgets('celular: con sesión, menú inferior en vez del riel lateral', (t) async {
+    await _abrir(t, await _dep(sesion: 's'), tam: const Size(390, 844));
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
+  });
+
+  for (final (nombre, tam) in [('web', const Size(1300, 900)), ('celular', const Size(390, 844))]) {
+    testWidgets('visitante en $nombre: sin menú lateral ni inferior, solo "Entrar al aula"', (t) async {
+      await _abrir(t, await _dep(), tam: tam);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Mi aprendizaje'), findsNothing);
+      expect(find.text('Dashboard'), findsNothing);
+      expect(find.text('Entrar al aula'), findsOneWidget);
+    });
+  }
+
+  testWidgets('visitante: cada ruta del aula y del Dashboard lo manda a ingresar', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    final d = await _dep();
+    final r = crearRutas(d);
+    await t.pumpWidget(MaterialApp.router(routerConfig: r));
+    for (final ruta in ['/mi-aprendizaje', '/lecciones/l1?curso=c1', '/materiales/m1?curso=c1', '/evaluaciones/e1?curso=c1',
+      '/ensenar', '/ensenar/cursos/c1', '/institucion', '/cartec-dashboard', '/seguridad']) {
+      r.go(ruta);
+      await t.pumpAndSettle();
+      expect(r.routerDelegate.currentConfiguration.uri.path, '/ingresar', reason: ruta);
+      expect(find.byType(NavigationBar), findsNothing, reason: ruta);
+    }
   });
 
   testWidgets('un alumno que abre /ensenar vuelve al inicio; un visitante va a ingresar', (t) async {
