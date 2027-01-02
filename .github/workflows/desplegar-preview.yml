@@ -152,7 +152,13 @@ jobs:
           key: libreoffice-${{ hashFiles('functions/convertidor/libreoffice/**') }}-v1
       - name: Armar LibreOffice recortado (oficial, aarch64)
         if: steps.cache-lo.outputs.cache-hit != 'true'
-        run: bash functions/convertidor/libreoffice/empaquetar.sh functions/convertidor/lo.tar.xz
+        # Si falla, se despliega igual todo lo demás: el visor de Word,
+        # PowerPoint y Excel queda en "Descargar" hasta la próxima vez.
+        run: |
+          bash functions/convertidor/libreoffice/empaquetar.sh functions/convertidor/lo.tar.xz || {
+            rm -f functions/convertidor/lo.tar.xz
+            echo "::warning::LibreOffice no se pudo armar; se despliega sin visor de Office"
+          }
 
       - name: Desplegar a preview
         run: bash scripts/desplegar.sh preview

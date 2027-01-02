@@ -65,46 +65,49 @@ cat > lo/fonts.conf <<'XML'
 XML
 mkdir -p lo/libs
 
-# Bibliotecas del sistema que LibreOffice espera y que la imagen de Lambda
-# no trae. Se buscan solas: (1) en la imagen de Lambda se listan las que
-# faltan; (2) en Amazon Linux 2023 (la misma base de Lambda) se instalan
-# por su nombre de biblioteca y se copian con sus dependencias; (3) se
-# vuelve a mirar, hasta que no falte ninguna.
+# Bibliotecas del sistema que LibreOffice espera y que Lambda no trae.
+# La imagen de Lambda casi no tiene herramientas (ni find, ni awk), así que:
+# (1) en ella, solo con bash, se listan los nombres de las bibliotecas que
+# trae; (2) en Amazon Linux 2023 (la misma base) se revisa con ldd qué pide
+# cada programa de LibreOffice, y lo que Lambda no trae se instala y se
+# copia a lo/libs con sus dependencias; (3) se repite hasta que no falte nada.
+# La prueba final corre en la imagen de Lambda de verdad.
 LAMBDA=public.ecr.aws/lambda/python:3.12-arm64
 AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023
-faltantes () {
-  # La imagen de Lambda no trae find ni (quizá) ldd: se recorre con globstar
-  # de bash y se pregunta al cargador dinámico directamente.
-  docker run --rm --platform linux/arm64 --entrypoint /bin/bash -v "$PWD/lo:/tmp/lo" "$LAMBDA" -c '
-    set -euo pipefail; shopt -s globstar nullglob
+docker run --rm --platform linux/arm64 --entrypoint /bin/bash "$LAMBDA" -c '
+  shopt -s nullglob
+  for f in /lib64/* /usr/lib64/* /lib/* /usr/lib/* /var/lang/lib/*; do echo "${f##*/}"; done' | sort -u > lambda-libs.txt
+echo "    Bibliotecas que ya trae Lambda: $(wc -l < lambda-libs.txt)"
+[ "$(wc -l < lambda-libs.txt)" -gt 50 ] || { echo "no se pudo listar las bibliotecas de Lambda" >&2; exit 1; }
+
+docker run --rm --platform linux/arm64 -v "$PWD/lo:/tmp/lo" -v "$PWD/lambda-libs.txt:/lambda-libs.txt:ro" "$AL2023" bash -ec '
+  dnf install -y -q --setopt=install_weak_deps=False glibc-common findutils gawk >/dev/null
+  command -v ldd >/dev/null || dnf install -y -q /usr/bin/ldd >/dev/null
+  faltantes () {
     export LD_LIBRARY_PATH=/tmp/lo/libs
-    CARGADOR=""
-    for c in /lib/ld-linux-aarch64.so.1 /lib64/ld-linux-aarch64.so.1 /usr/lib64/ld-linux-aarch64.so.1; do
-      [ -x "$c" ] && { CARGADOR="$c"; break; }
-    done
-    [ -n "$CARGADOR" ] || { echo "ERROR_SIN_CARGADOR"; exit 0; }
-    for f in /tmp/lo/office/program/**/*.so* /tmp/lo/office/program/soffice.bin /tmp/lo/office/program/oosplash; do
-      [ -f "$f" ] || continue
-      "$CARGADOR" --list "$f" 2>/dev/null | awk "/not found/ {print \$1}" || true
-    done | sort -u'
-}
-for vuelta in 1 2 3 4; do
-  FALTAN="$(faltantes)"
-  [ "$FALTAN" = "ERROR_SIN_CARGADOR" ] && { echo "la imagen de Lambda no tiene el cargador dinámico esperado" >&2; exit 1; }
-  [ -z "$FALTAN" ] && break
-  echo "    Vuelta $vuelta, faltan: $(echo $FALTAN)"
-  docker run --rm --platform linux/arm64 -v "$PWD/lo:/lo" -e FALTAN="$FALTAN" "$AL2023" bash -ec '
+    find /tmp/lo/office/program -type f \( -name "*.so*" -o -name soffice.bin -o -name oosplash \) -print0 |
+      xargs -0 -n 50 ldd 2>/dev/null |
+      awk -v lista=/lambda-libs.txt "
+        BEGIN { while ((getline l < lista) > 0) trae[l] = 1 }
+        /not found/ { print \$1; next }
+        /=> \// { if (index(\$3, \"/tmp/lo/\") != 1 && !(\$1 in trae)) print \$1 }" | sort -u
+  }
+  for vuelta in 1 2 3 4 5; do
+    FALTAN="$(faltantes)"
+    [ -z "$FALTAN" ] && { echo "    No falta ninguna biblioteca (vuelta $vuelta)"; exit 0; }
+    echo "    Vuelta $vuelta, faltan: $(echo $FALTAN)"
     pedir=""; for so in $FALTAN; do pedir="$pedir ${so}()(64bit)"; done
-    dnf install -y -q --setopt=install_weak_deps=False glibc-common $pedir >/dev/null
+    dnf install -y -q --setopt=install_weak_deps=False $pedir >/dev/null
+    ldconfig
     for so in $FALTAN; do
       ruta="$(ldconfig -p | awk -v s="$so" "\$1 == s {print \$NF; exit}")"
-      [ -n "$ruta" ] || { echo "no se encontró $so en Amazon Linux 2023"; exit 1; }
-      cp -Ln "$ruta" /lo/libs/
-      # y lo que esa biblioteca necesita (lo que ya trae Lambda se descarta en la siguiente vuelta)
-      ldd "$ruta" | awk "/=> \// {print \$3}" | while read -r dep; do cp -Ln "$dep" /lo/libs/ 2>/dev/null || true; done
-    done'
-done
-[ -z "$(faltantes)" ] || { echo "siguen faltando bibliotecas" >&2; exit 1; }
+      [ -n "$ruta" ] || { echo "no se encontró $so en Amazon Linux 2023" >&2; exit 1; }
+      cp -Ln "$ruta" /tmp/lo/libs/
+    done
+  done
+  echo "siguen faltando bibliotecas: $(faltantes | tr "\n" " ")" >&2
+  exit 1'
+rm -f lambda-libs.txt
 # Fuera las que Lambda ya trae (glibc y compañía): usar las del sistema.
 rm -f lo/libs/libc.so.* lo/libs/libm.so.* lo/libs/libpthread.so.* lo/libs/libdl.so.* lo/libs/librt.so.* \
       lo/libs/ld-linux-aarch64.so.* lo/libs/libresolv.so.*
